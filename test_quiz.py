@@ -5,7 +5,7 @@ from unittest.mock import patch
 import fitz
 from docx import Document
 from streamlit.testing.v1 import AppTest
-from moteur import Passage, generer, lire_pdf, lire_word
+from moteur import Passage, generer, lire_pdf, lire_word, reponse_exacte
 
 T="""Proximal : situé près de l’origine d’une structure.
 Distal : situé loin de l’origine d’une structure.
@@ -35,6 +35,21 @@ class Moteur(unittest.TestCase):
                 self.assertTrue(set(q.reponses)<=set(q.choix))
                 self.assertEqual(len(q.choix),len(set(q.choix)))
                 for a in q.reponses:self.assertIn(a,q.citation)
+    def test_formats_et_passages(self):
+        for mode in ("qcm","ouverte","mixte"):
+            items=generer([Passage(T,'Cours · p. 6')],6,2,9,mode=mode)
+            self.assertEqual(len(items),6)
+            self.assertEqual(len({q.citation for q in items}),6)
+            self.assertEqual({q.ouverte for q in items},{"qcm":{False},"ouverte":{True},"mixte":{False,True}}[mode])
+            for q in items:
+                self.assertIn(q.citation,T)
+                self.assertEqual(q.source,'Cours · p. 6')
+                self.assertEqual(q.ouverte,not bool(q.choix))
+                self.assertIn(q.reponses[0],q.citation)
+        self.assertTrue(any("Comment le cours définit-il" in q.texte for q in generer([Passage(T,"Test")],20,2,0,mode="ouverte")))
+        self.assertTrue(reponse_exacte("MÉDIAL ! ", "médial."))
+        self.assertFalse(reponse_exacte("près du centre", "plus proche du milieu"))
+
     def test_text_pagination(self):
         pages,scans=lire_pdf(pdf_data(),1,1)
         self.assertEqual((len(pages),scans),(1,[]))
@@ -70,6 +85,7 @@ class Interface(unittest.TestCase):
         app=AppTest.from_file('app.py',default_timeout=12).run()
         self.assertFalse(app.exception)
         self.assertTrue(all('gemini' not in x.label.lower() for x in app.text_input))
+        next(x for x in app.selectbox if x.label=="Format des questions").select("QCM").run()
         next(x for x in app.button if x.label=="Essayer la démo").click().run()
         self.assertGreaterEqual(len(app.multiselect),6)
         self.assertGreater(len(app.expander),0)
@@ -83,6 +99,23 @@ class Interface(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(len(app.multiselect),len(qs)-1)
         self.assertTrue(all(not v.value for v in app.multiselect))
+    def test_questions_ouvertes_interface(self):
+        app=AppTest.from_file('app.py',default_timeout=12).run()
+        next(x for x in app.selectbox if x.label=="Format des questions").select("Questions ouvertes").run()
+        app.text_area[0].set_value(T).run()
+        next(x for x in app.button if x.label=="Générer le quiz").click().run()
+        qs=app.session_state["quiz"]
+        self.assertEqual(len(app.multiselect),0)
+        self.assertGreaterEqual(len(qs),6)
+        app.text_area[1].set_value(qs[0].reponses[0])
+        app.text_area[2].set_value("Ma réponse rédigée autrement.")
+        next(x for x in app.button if x.label=="Corriger le quiz").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.metric[0].value,f"1 / {len(qs)-1}")
+        self.assertTrue(any("À relire" in x.label for x in app.expander))
+        next(x for x in app.button if x.label=="Refaire uniquement mes erreurs").click().run()
+        self.assertEqual(len(app.text_area),len(qs))
+
     def test_coller_mode_examen(self):
         app=AppTest.from_file('app.py',default_timeout=12).run()
         next(x for x in app.toggle if x.label=="Mode examen").set_value(True)

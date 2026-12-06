@@ -4,7 +4,7 @@ from io import StringIO
 
 import fitz
 import streamlit as st
-from moteur import Passage, generer, lire_pdf, lire_word, signature
+from moteur import Passage, generer, lire_pdf, lire_word, signature, reponse_exacte
 
 st.set_page_config(page_title="Quiz LAS • Atelier de révision", page_icon="📚", layout="wide")
 st.markdown("""
@@ -17,7 +17,7 @@ st.markdown("""
 </style>
 <div class="hero"><small>Atelier de révision · Sans clé API</small>
 <h1>Quiz LAS &amp; Vétérinaire</h1>
-<p>Transforme tes notes en questions de rappel, puis retrouve tes erreurs et le passage exact du cours à revoir.</p></div>
+<p>Transforme tes notes en QCM ou questions ouvertes, puis retrouve tes erreurs et le passage exact du cours à revoir.</p></div>
 """,unsafe_allow_html=True)
 
 for k,v in {"erreurs":{}, "essai":0,"quiz":[], "rendu":False, "alternance":[], "config":{}, "info_gen":""}.items():
@@ -45,6 +45,8 @@ with st.sidebar:
     matiere=st.selectbox("Matière",["Anatomie et physiologie","Bactériologie / Virologie","Parasitologie / Pathologie","Gestion de clinique","Biochimie","Autre cours"])
     niveau=st.selectbox("Difficulté",["Découverte","Approfondissement","Soutenu"],index=1,help="Les niveaux avancés rapprochent les propositions et peuvent demander deux réponses.")
     difficulte=["Découverte","Approfondissement","Soutenu"].index(niveau)+1
+    libelle=st.selectbox("Format des questions",["QCM","Questions ouvertes","Mixte"],index=2,help="En mode mixte, les deux formats sont proposés si le cours contient suffisamment de passages adaptés.")
+    mode={"QCM":"qcm","Questions ouvertes":"ouverte","Mixte":"mixte"}[libelle]
     nombre=st.number_input("Nombre de questions",min_value=1,max_value=40,value=10,step=1)
     examen=st.toggle("Mode examen",help="Les indices sont masqués pendant ce quiz.")
     ocr=st.toggle("Lire les pages scannées (OCR)",value=True,help="Utilise Tesseract sur la machine qui fait tourner Streamlit, sans service distant.")
@@ -59,7 +61,7 @@ def init_quiz(liste, theme, exam, info):
     ss.info_gen=info
 
 def resultat(selection, q):
-    return set(selection)==set(q.reponses)
+    return bool(selection) and (reponse_exacte(selection[0],q.reponses[0]) if q.ouverte else set(selection)==set(q.reponses))
 
 gen,entra,err=st.tabs(["Préparer","Entraînement","Cahier d’erreurs"])
 with gen:
@@ -87,7 +89,7 @@ with gen:
     lancer=c1.button("Générer le quiz",type="primary",disabled=pdf_invalide or not(pdf or word or texte.strip()),use_container_width=True)
     demo=c2.button("Essayer la démo",use_container_width=True)
     if demo:
-        qs=generer([DEMO],min(int(nombre),10),difficulte)
+        qs=generer([DEMO],min(int(nombre),10),difficulte,mode=mode)
         init_quiz(qs,"Démo · anatomie",examen,f"{len(qs)} questions prêtes. Ouvre l’onglet Entraînement.")
     if lancer:
         try:
@@ -102,12 +104,13 @@ with gen:
                 if len(texte)>120000:raise ValueError("Colle au plus 120 000 caractères par lot.")
                 if texte.strip():
                     passages.extend(Passage(p.strip(),f'Notes collées · bloc {i}') for i,p in enumerate(texte.split('\n\n'),1) if p.strip())
-                qs=generer(passages,int(nombre),difficulte)
+                qs=generer(passages,int(nombre),difficulte,mode=mode)
             if not qs:
-                st.warning("Pas assez de phrases exploitables. Essaie une plage plus riche, un glossaire Word ou du texte sélectionnable.")
+                st.warning("Pas assez de passages adaptés à ce format. Pour les questions ouvertes, essaie un chapitre avec des définitions ou des phrases complètes.")
             else:
                 message=f"{len(qs)} question(s) prête(s). Ouvre l’onglet Entraînement."
                 if len(qs)<nombre:message+=" Le cours n’offrait pas assez de passages distincts pour le nombre demandé."
+                if mode=="mixte" and len({q.ouverte for q in qs})<2:message+=" Un seul format était exploitable sur ces passages."
                 if scans and ocr:message+=" OCR tenté pour les pages " + ", ".join(map(str,scans)) + ". Vérifie la citation : un scan peut contenir des erreurs de lecture."
                 if scans and not ocr:message+=" Pages sans texte ignorées : " + ", ".join(map(str,scans)) + "."
                 init_quiz(qs,matiere,examen,message)
@@ -116,7 +119,7 @@ with gen:
         except Exception:
             st.error("Lecture impossible. Essaie un PDF non protégé ou un document Word valide.")
     if ss.info_gen:st.success(ss.info_gen)
-    st.caption("Sans IA générative : l’application fabrique des questions de restitution à partir de tes phrases (définitions, mots manquants). Elle ne remplace pas les cas cliniques générés et ne vérifie pas la justesse scientifique du cours.")
+    st.caption("Les questions sont tirées de tes notes, sans IA générative. En question ouverte, une réponse formulée autrement est à comparer au corrigé.")
 
 with entra:
     if not ss.quiz:
@@ -128,7 +131,11 @@ with entra:
             picks=[]
             for i,q in enumerate(ss.quiz,1):
                 st.text(f"{i}. {q.texte}")
-                picks.append(st.multiselect(f"Réponse à la question {i}",q.choix,key=f"s{ss.essai}_{i}",disabled=ss.rendu,help=f"{len(q.reponses)} bonne(s) réponse(s)."))
+                if q.ouverte:
+                    libre=st.text_area(f"Ta réponse à la question {i}",key=f"s{ss.essai}_{i}",disabled=ss.rendu,max_chars=1500,height=80)
+                    picks.append((libre.strip(),) if libre.strip() else ())
+                else:
+                    picks.append(st.multiselect(f"Réponse à la question {i}",q.choix,key=f"s{ss.essai}_{i}",disabled=ss.rendu,help=f"{len(q.reponses)} bonne(s) réponse(s)."))
                 if not(ss.config["examen"] or ss.rendu):
                     with st.expander("Indice"):st.write(q.indice)
                 st.divider()
@@ -142,12 +149,19 @@ with entra:
             st.rerun()
         if ss.rendu:
             st.subheader("Résultats et corrigé",anchor="resultats")
-            bons=sum(resultat(a,q) for q,a in zip(ss.quiz,ss.alternance))
-            st.metric("Score",f"{bons} / {len(ss.quiz)}")
+            corrigibles=[(q,a) for q,a in zip(ss.quiz,ss.alternance) if not q.ouverte or not a or resultat(a,q)]
+            bons=sum(resultat(a,q) for q,a in corrigibles)
+            nb_a_relire=len(ss.quiz)-len(corrigibles)
+            if corrigibles:
+                st.metric("Score automatique" if nb_a_relire else "Score",f"{bons} / {len(corrigibles)}")
+            if nb_a_relire:
+                st.info(f"{nb_a_relire} réponse(s) ouverte(s) à relire : une formulation différente peut être correcte et n’est pas notée automatiquement.")
             for i,(q,a) in enumerate(zip(ss.quiz,ss.alternance),1):
-                with st.expander(f"{'✓' if resultat(a,q) else '✗'} Question {i} · {q.source}",expanded=not resultat(a,q)):
+                ok=resultat(a,q)
+                statut="✓" if ok else ("À relire" if q.ouverte and a else "✗")
+                with st.expander(f"{statut} Question {i} · {q.source}",expanded=not ok):
                     st.text(q.texte)
-                    st.write("**Tes choix :**")
+                    st.write("**Ta réponse :**" if q.ouverte else "**Tes choix :**")
                     st.text(" ; ".join(a) or "Aucune réponse")
                     st.write("**Réponse attendue :**")
                     st.text(" ; ".join(q.reponses))
@@ -159,6 +173,7 @@ with err:
     if not ss.erreurs:
         st.info("Tes erreurs apparaîtront ici après le corrigé.")
     else:
+        st.caption("Le cahier inclut les réponses ouvertes à relire, sans présumer qu’elles sont fausses.")
         if st.button("Refaire uniquement mes erreurs"):
             ret=sorted(ss.erreurs.values(),key=lambda x:x["date"],reverse=True)
             init_quiz([x["q"] for x in ret],"Révision des erreurs",examen,"Quiz d’erreurs prêt dans Entraînement.")
