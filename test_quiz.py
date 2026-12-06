@@ -221,6 +221,43 @@ class Confort(unittest.TestCase):
         self.assertEqual(noter((),q).point,0)
         self.assertEqual(afficher_note(points([0.2,0.2,0.2,0.5])),"1,1")
 
+class Diapositives(unittest.TestCase):
+    def test_bullets_et_questions_naturelles(self):
+        slides=[
+          Passage("Selection strategies\n• Selection based on individual performance\n• Selection based on offspring\n• Selection based on parents\n• Selection based on sibling performance","PDF · page 1"),
+          Passage("Results\n• Factors influencing genetic progress\n• Accuracy of breeding values\n• Intensity of selection\n• Generation interval\n• Genetic variation","PDF · page 2"),
+          Passage("Results\n• Factors affecting the accuracy of breeding values\n• Accuracy of phenotypes\n• Volume of data\n• Direct measurements","PDF · page 3"),
+          Passage("Methods\n• More difficult to implement\n• Smaller population\n• Lack of data collection and sharing\n• Fewer offspring","PDF · page 4"),
+          Passage("Advantages of genomic selection\n• Superior genetic progress\n• Based on a DNA sample\n• Gender independent","PDF · page 5"),
+          Passage("Genomic selection\n• Modelling of the entire genome\n• Not limited to a few regions\n• No prior detection required","PDF · page 6")]
+        for mode,choix in (("qcm","unique"),("qcm","multiple"),("mixte","tous"),("ouverte","tous")):
+            qs=produire(slides,6,3,mode,choix,True,seed=8)
+            self.assertEqual(len(qs),6)
+            if mode=="mixte":self.assertEqual(sum(q.ouverte for q in qs),3)
+            for q in qs:
+                self.assertNotIn("Quel mot exact",q.texte)
+                self.assertTrue(all(any(o.texte in p.preuve for p in o.preuves) for o in q.options))
+        qs=produire(slides,6,3,"ouverte","tous",True,seed=8)
+        q=next(z for z in qs if len(z.liste_attendue)>=3)
+        self.assertEqual(noter((" ; ".join(q.liste_attendue[-2:]),),q).point,1)
+
+    def test_titre_et_figure_ne_sont_pas_erreurs_ocr(self):
+        with fitz.open() as pdf:
+            p=pdf.new_page()
+            p.insert_text((60,180),"Section title")
+            p=pdf.new_page()
+            p.insert_text((60,102),"Chart")
+            pix=fitz.Pixmap(fitz.csRGB,fitz.IRect(0,0,320,200),False)
+            pix.clear_with(210)
+            p.insert_image(fitz.Rect(65,145,535,495),pixmap=pix)
+            p=pdf.new_page()
+            p.insert_text((60,95),"Text copied from six or more words on page three.")
+            data=pdf.tobytes()
+        got,ignore,nxt=lecture_lot(data,1,3,True,details=True)
+        self.assertEqual(ignore,{1:"titre",2:"figure"})
+        self.assertEqual(nxt,4)
+        self.assertEqual(len(got),1)
+
 class Interface(unittest.TestCase):
     def app(self):
         return AppTest.from_file('app.py',default_timeout=12).run()

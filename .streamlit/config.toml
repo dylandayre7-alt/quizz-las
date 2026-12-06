@@ -6,8 +6,8 @@ maxUploadSize = 40
 
 [theme]
 base = "dark"
-primaryColor = "#6bd5ba"
-backgroundColor = "#111a1d"
-secondaryBackgroundColor = "#1c2b2f"
-textColor = "#ecf6f3"
+primaryColor = "#b9a2ff"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#101015"
+textColor = "#f4f1fb"
 font = "sans serif"

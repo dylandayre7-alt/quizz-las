@@ -32,6 +32,7 @@ class Fiche(Question):
     niveau: int = 1
     preuves: tuple[Extrait,...] = ()
     options: tuple[Option,...] = ()
+    liste_attendue: tuple[str,...] = ()
 
 @dataclass(frozen=True)
 class Fait:
@@ -43,15 +44,43 @@ class Fait:
 def propre(s):
     return not (EXCLUSION.search(s) or RESTRICT.search(canon(s)))
 
+EN_FAIT=re.compile(r"^([A-Z][^:;.!?]{2,62}?) (estimates?|measures?|refers? to|depends? on|includes?|represents?|describes?|is defined as) (.{10,300})$",re.I)
+FR_FAIT=re.compile(r"^([A-ZÀ-Ü][^:;.!?]{2,62}?) (mesure(?:nt)?|estime(?:nt)?|dépend(?:ent)? de|contient|contiennent|comprend|comprennent|désigne(?:nt)?|inclut|représente(?:nt)?) (.{10,300})$",re.I)
+
+def question_fait(f, sens):
+    if sens=="label":
+        return f"Quel terme désigne {f.contenu[0].lower()+f.contenu[1:]} ?"
+    if f.genre.startswith("p/"):
+        v=f.genre[2:]
+        if v in ("estimate","estimates","measure","measures","mesure","mesurent","estime","estiment"):
+            return f"Que mesure « {f.terme} » ?"
+        if v in ("depend on","depends on","dépend de","dépendent de"):
+            return f"De quoi dépend « {f.terme} » ?"
+        if v in ("includes","include","comprend","comprennent","inclut","contient","contiennent"):
+            return f"Quels éléments sont inclus dans « {f.terme} » ?"
+        return f"Que désigne « {f.terme} » ?"
+    if f.genre=="fonction":
+        return f"Quel rôle est attribué à « {f.terme} » ?"
+    return f"Comment définir « {f.terme} » ?"
+
 def lire_faits(passages):
     for p in passages:
         for s in lignes_glossaire(p.texte):
+            s=s.lstrip("•●▪◦‣■ ").strip()
             if not propre(s) or re.match(r"^(?:cas(?: clinique)?|vignette|réponse(?: attendue)?|solution|corrigé|chapitre|objectifs?)\s*:",s,re.I):
                 continue
+            m=EN_FAIT.match(s) or FR_FAIT.match(s)
+            if m and not re.search(r"[;!?]",m[3]) and len(m[1].split())<=10:
+                t,d=m[1].strip(),m[3].rstrip(".! ")
+                if not present(t,d) and not re.search(r"\b(and|or|the following|of|for|by|according|et|ou)$",t,re.I) and not re.match(r"^(the|it|they|this|these|which|a|an|à|ce|cette|il|elle|on)$",t,re.I):
+                    yield Fait(t,d,Extrait(t,s,p.source),"p/"+m[2].lower())
+                    continue
             m=DEFINITION.match(s)
             if m and len(m[1].split())<=7 and len(m[2].split())>=4:
                 t,d=(v.strip(" .") for v in m.groups())
-                if not present(t,d) and not re.search(r"[:,;!?]",t):
+                if (not present(t,d) and not re.search(r"[:,;!?]",t)
+                    and not re.match(r"^(?:without|with|challenge|rapid growth|example|note|important|otherwise|more|advantage|limite)\b",t,re.I)
+                    and not re.match(r"^(?:[+-]?\d|no\b|not\b|without\b)",d,re.I)):
                     yield Fait(t,d,Extrait(t,s,p.source),"definition")
                     continue
             m=RELATION.match(s)
@@ -91,7 +120,7 @@ def make(texte, options, reponses, preuves, lvl, rng=None):
                  not options,lvl,preuves,tuple(options))
 
 def near(a,b):
-    if a.genre!=b.genre or canon(a.terme)==canon(b.terme):return 0
+    if canon(a.terme)==canon(b.terme):return 0
     return len(notions(a.contenu)[1]&notions(b.contenu)[1])
 
 def groupe_options(cibles,source,minimum,limite):
@@ -119,13 +148,11 @@ def gen_atelier(passages, nombre, lvl, format="qcm", choix="tous", seed=None):
     generated=[]
     if lvl<=2:
         for a in facts:
+            inverser=lvl==2 or a.genre!="definition"
             if lvl==1 and a.genre=="definition":
-                question=f"À quel terme correspond cette définition du cours ? « {a.contenu} »"
-            elif a.genre=="fonction":
-                question=f"D’après le cours, qu’est-ce qui {a.contenu} ?"
+                question=f"À quelle notion correspond cette définition ? « {a.contenu} »"
             else:
-                question=f"Quelle description correspond à « {a.terme} » dans le cours ?"
-            inverser=lvl==2 and a.genre=="definition"
+                question=question_fait(a,"desc")
             exact=a.contenu if inverser else a.terme
             peers=[b for b in facts if b.genre==a.genre and b!=a and not present(b.terme,a.contenu)
                    and canon(b.contenu)!=canon(a.contenu) and not present(a.terme,b.contenu)]
@@ -147,13 +174,13 @@ def gen_atelier(passages, nombre, lvl, format="qcm", choix="tous", seed=None):
             for b in linked[:3]:
                 if lvl==3:
                     good=(a,b); proofs=[a.preuve,b.preuve]
-                    text=f'Compare « {a.terme} » et « {b.terme} » d’après le cours. Fais deux lignes, chacune au format « notion : description ».'
+                    text=f'Qu’est-ce qui distingue « {a.terme} » de « {b.terme} » ? Donne une description pour chaque notion, au format « notion : description ».'
                     correct=[f"{f.terme} : {f.contenu}" for f in good]
                     generated.append(make(text,[],correct,proofs,lvl))
                     n=f"« {a.terme} » et « {b.terme} »"
                     opts=groupe_options(good,facts,2,3)
                     if opts:
-                        generated.append(make(f'Quels extraits décrivent {n} dans ton cours ?',opts,[a.contenu,b.contenu],proofs,lvl,rng))
+                        generated.append(make(f'Quelles propositions permettent de caractériser {n} ?',opts,[a.contenu,b.contenu],proofs,lvl,rng))
                     if choix=="unique":
                         solo=groupe_options([a],facts,2,4)
                         if solo:
@@ -167,7 +194,7 @@ def gen_atelier(passages, nombre, lvl, format="qcm", choix="tous", seed=None):
                         generated.append(make(f'Associe chacune des trois notions à sa description : {sujets}. Fais trois lignes au format « notion : description ».',[],correct,proofs,lvl))
                         opts=groupe_options(good,facts,2,2)
                         if opts:
-                            generated.append(make(f'Parmi ces extraits, lesquels décrivent ensemble {sujets} dans le cours ?',opts,[f.contenu for f in good],proofs,lvl,rng))
+                            generated.append(make(f'Quelles propositions caractérisent {sujets} ?',opts,[f.contenu for f in good],proofs,lvl,rng))
                         if choix=="unique":
                             solo=groupe_options([c],facts,3,4)
                             if solo:
@@ -175,8 +202,8 @@ def gen_atelier(passages, nombre, lvl, format="qcm", choix="tous", seed=None):
     else:
         cases=list(extraire_cas(passages))
         for situation,ans,preuves in cases:
-            question="Cas du cours : "+situation.rstrip(".!?")+". "+("Donne la réponse attendue dans le document." if not situation.endswith("?") else "")
-            if situation.endswith("?"):question="Cas du cours : "+situation
+            question=situation.rstrip(".!?")+". Quelle notion permet d’expliquer cette situation ?"
+            if situation.endswith("?"):question=situation
             generated.append(make(question,[],[ans],preuves,lvl))
             # Les options de la vignette sont des réponses réellement données à d'autres cas
             # du même extrait, pas des diagnostics inventés ni déclarés faux sans preuve.
