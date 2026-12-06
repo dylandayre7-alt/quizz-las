@@ -35,3 +35,11 @@ python -m unittest -v
 ```
 
 Installe Tesseract avec le français et l'anglais pour les scans. L'application n'utilise aucune API payante.
+
+## Confort de révision et PDF longs
+
+Le thème sombre est appliqué par défaut. Le curseur n'affiche plus de texte explicatif fixe au-dessous. Si le cours permet de produire le nombre choisi, le site s'y arrête exactement. Au besoin, et si l'option correspondante est active, il prend en complément des questions d'autres niveaux, indiquées sur la carte de chaque question, sans changer le format demandé. Le rappel mot à mot peut compléter la série si le cours contient suffisamment de vocabulaire. Il n'y a pas de remplissage artificiel si le document ne suffit pas.
+
+Pour un PDF, l'intégralité des pages est sélectionnée par défaut. Le site traite les pages successivement, par lots, en gardant les extraits lus pendant la session. Le plafond de 15 pages n'existe plus. La taille de téléversement reste de 40 Mo par PDF. Les scans demandent plus de temps ; garde l'onglet ouvert jusqu'à la fin. Les pages sans texte lisible sont signalées.
+
+La note distingue le score automatique et les réponses ouvertes à vérifier. Le barème des QCM multiples attribue 1 point sans écart, 0,5 avec un écart, 0,2 avec deux écarts et 0 avec davantage d'écarts ou sans réponse. Une fois les réponses ouvertes vérifiées et évaluées manuellement, la note finale sur 20 s'affiche.

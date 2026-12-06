@@ -4,9 +4,9 @@ from io import StringIO
 import fitz
 import streamlit as st
 
-from atelier import NIVEAUX, correction_options, gen_atelier, notions_a_revoir
-from examen import corriger
-from moteur import Passage, lire_pdf, lire_word, signature
+from atelier import correction_options, notions_a_revoir
+from confort import afficher_note, lecture_lot, noter, points, produire
+from moteur import Passage, lire_word, signature
 
 st.set_page_config(page_title="Quiz LAS • Atelier de révision", page_icon="📚", layout="wide")
 st.markdown("""
@@ -17,8 +17,8 @@ st.markdown("""
 .hero strong{display:block;margin:.42rem 0 .28rem;font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.14;font-weight:800}
 .hero p{margin:0;color:#e3f5ef;max-width:65ch}
 div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{border-radius:15px}
-div[data-testid="stMetric"]{padding:.75rem .85rem;background:#fff;border:1px solid #d5e5e0;border-radius:14px}
-div[data-testid="stMetricValue"]{font-variant-numeric:tabular-nums;color:#155a4e}
+div[data-testid="stMetric"]{padding:.75rem .85rem;background:#172528;border:1px solid #2b4947;border-radius:14px}
+div[data-testid="stMetricValue"]{font-variant-numeric:tabular-nums;color:#a5ecda}
 div[data-testid="stText"] pre,div[data-testid="stText"] div{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 div[data-testid="stCheckbox"] label,div[data-testid="stRadio"] label{min-height:36px}
 div[data-testid="stCheckbox"] p,div[data-testid="stRadio"] p{overflow-wrap:anywhere}
@@ -27,15 +27,13 @@ div[data-testid="stCheckbox"] p,div[data-testid="stRadio"] p{overflow-wrap:anywh
 <strong>Ton cours, ton entraînement.</strong><p>Choisis ton niveau, réponds, puis retrouve dans ton document chaque notion à revoir.</p></div>
 """,unsafe_allow_html=True)
 
-for k,v in {"erreurs":{}, "essai":0,"quiz":[], "rendu":False, "alternance":[], "config":{}, "info_gen":""}.items():
+for k,v in {"erreurs":{}, "essai":0,"quiz":[], "rendu":False, "alternance":[], "config":{}, "info_gen":"", "pdf_job":None, "audit":{}, "publication":None}.items():
     if k not in st.session_state: st.session_state[k]=v
 ss=st.session_state
 
 with st.sidebar:
     st.header("Réglages du quiz")
     difficulte=st.slider("Difficulté",1,5,2)
-    st.caption(f"**{difficulte}/5 · {NIVEAUX[difficulte][0]}**")
-    st.caption(NIVEAUX[difficulte][1])
     format_name=st.radio("Format",["QCM","Questions ouvertes","Mixte"],horizontal=False)
     mode={"QCM":"qcm","Questions ouvertes":"ouverte","Mixte":"mixte"}[format_name]
     choix="tous"
@@ -43,9 +41,8 @@ with st.sidebar:
         libelle=st.selectbox("Type de QCM",["Choix unique ou multiple","Choix unique uniquement","Choix multiple uniquement"])
         choix=["Choix unique ou multiple","Choix unique uniquement","Choix multiple uniquement"].index(libelle)
         choix=("tous","unique","multiple")[choix]
-        if choix=="multiple" and difficulte in (1,2,5):
-            st.caption("Le choix multiple est proposé aux niveaux 3 et 4 lorsque le document contient assez d’extraits comparables.")
-    nombre=st.number_input("Nombre maximal de questions",min_value=1,max_value=40,value=10,step=1)
+    nombre=st.number_input("Nombre de questions",min_value=1,max_value=40,value=10,step=1)
+    completer=st.checkbox("Compléter avec d’autres niveaux si nécessaire",value=True)
     examen=st.toggle("Mode examen",help="Masque les indices jusqu’au corrigé, à n’importe quel niveau.")
     ocr=st.toggle("Lire les pages scannées (OCR)",value=True)
     st.caption("Sans clé API. En ligne, les fichiers transitent par l’hébergement Streamlit.")
@@ -57,6 +54,7 @@ def init_quiz(liste, theme, exam, info):
     ss.alternance=[]
     ss.config={"theme":theme,"examen":exam}
     ss.info_gen=info
+    ss.audit={}
 
 def afficher_preuves(preuves):
     for p in preuves:
@@ -71,8 +69,6 @@ with gen:
     pdf=g.file_uploader("PDF",type=["pdf"],help="Pour une meilleure lecture, utilise un PDF dont le texte peut être sélectionné.")
     word=d.file_uploader("Notes Word",type=["docx"])
     texte=st.text_area("Ou colle des notes",height=120)
-    if difficulte==5:
-        st.info("Au niveau 5, il faut un cas déjà corrigé dans le cours. Le moteur reconnaît notamment « Cas : énoncé → réponse » et « Cas : énoncé » suivi de « Réponse : … ». Aucun cas n’est inventé.")
     pages=0; pdf_invalide=False
     if pdf is not None:
         try:
@@ -84,51 +80,93 @@ with gen:
             pdf_invalide=True
             st.warning(str(e) if isinstance(e,ValueError) else "Ce PDF ne peut pas être ouvert.")
     if pages>1:
-        debut,fin=st.slider("Pages du PDF à analyser",1,pages,(1,min(pages,7)))
+        tout=st.checkbox(f"Lire tout le PDF ({pages} pages)",value=True)
+        if tout:
+            debut,fin=1,pages
+        else:
+            debut,fin=st.slider("Pages du PDF à analyser",1,pages,(1,pages))
     else:
         debut,fin=1,1
-    lancer=st.button("Générer le quiz",type="primary",disabled=pdf_invalide or not(pdf or word or texte.strip()))
+    lancer=st.button("Générer le quiz",type="primary",disabled=pdf_invalide or ss.pdf_job is not None or not(pdf or word or texte.strip()))
     if lancer:
         try:
-            passages=[]; scans=[]
-            with st.spinner("Préparation du quiz à partir de tes extraits…"):
-                if pages:
-                    if ocr and fin-debut+1>15:raise ValueError("Avec l’OCR activé, traite au plus 15 pages à la fois.")
-                    passages,scans=lire_pdf(pdf.getvalue(),debut,fin,ocr)
-                if word:
-                    if word.size>8*1024**2:raise ValueError("Le fichier Word dépasse 8 Mo.")
-                    passages.extend(lire_word(word.getvalue()))
-                if len(texte)>120000:raise ValueError("Colle au plus 120 000 caractères par lot.")
-                passages.extend(Passage(p.strip(),f"Notes collées · bloc {i}")
-                                for i,p in enumerate(texte.split("\n\n"),1) if p.strip())
-                qs=gen_atelier(passages,int(nombre),difficulte,mode,choix)
-            if not qs:
-                st.warning("Pas de question vérifiable pour ce niveau et ce format. Élargis les pages, choisis un autre type de QCM ou baisse le niveau. Le site ne complète pas avec des informations extérieures.")
-            else:
-                message=f"{len(qs)} question(s) prête(s). Ouvre « 2 · Répondre »."
-                if len(qs)<nombre:message+=" Le nombre demandé est un maximum ; seuls les extraits exploitables ont été retenus."
-                if mode=="mixte" and len({q.ouverte for q in qs})<2:message+=" Un seul des deux formats était exploitable."
-                if scans and ocr:message+=" Pages traitées par OCR : " + ", ".join(map(str,scans)) + ". Relis la citation en cas de doute."
-                if scans and not ocr:message+=" Pages sans texte ignorées : " + ", ".join(map(str,scans)) + "."
-                init_quiz(qs,"Ton cours",examen,message)
-        except ValueError as e:
-            st.error(str(e))
-        except Exception:
-            st.error("Import impossible. Essaie un PDF non protégé ou un document Word valide.")
-    if ss.info_gen:st.success(ss.info_gen)
+            extra=[]
+            if word:
+                if word.size>8*1024**2:raise ValueError("Le fichier Word dépasse 8 Mo.")
+                extra.extend(lire_word(word.getvalue()))
+            if len(texte)>120000:raise ValueError("Colle au plus 120 000 caractères à la fois.")
+            extra.extend(Passage(p.strip(),f"Notes collées · bloc {i}")
+                         for i,p in enumerate(texte.split("\n\n"),1) if p.strip())
+            ss.info_gen=""
+            ss.publication=None
+            ss.pdf_job={"fichier":pdf.file_id if pages else None,"ocr":ocr,"suivante":debut,
+                        "debut":debut,"fin":fin if pages else 0,"pdf":[],"absentes":[],"suppl":extra,"pause":False,
+                        "params":(int(nombre),difficulte,mode,choix,completer),"examen":examen}
+        except Exception as e:
+            st.error(str(e) if isinstance(e,ValueError) else "Impossible d’ouvrir ce fichier Word.")
+    job=ss.pdf_job
+    if job is not None:
+        if job["fichier"] is not None and (not pdf or pdf.file_id!=job["fichier"]):
+            ss.pdf_job=None
+            st.warning("Le fichier a changé. Relance la génération pour le nouveau PDF.")
+        elif job["suivante"]<=job["fin"]:
+            total=job["fin"]-job["debut"]+1
+            avance=job["suivante"]-job["debut"]
+            st.progress(avance/total,text=f"Lecture du PDF : {avance} / {total} pages")
+            c1,c2=st.columns(2)
+            if c1.button("Reprendre" if job["pause"] else "Mettre en pause"):
+                job["pause"]=not job["pause"]
+            if c2.button("Annuler la lecture"):
+                ss.pdf_job=None
+                st.rerun()
+            if not job["pause"]:
+                try:
+                    lectures,absentes,suivante=lecture_lot(pdf.getvalue(),job["suivante"],job["fin"],job["ocr"])
+                    job["pdf"].extend(lectures)
+                    job["absentes"].extend(absentes)
+                    job["suivante"]=suivante
+                except Exception:
+                    ss.info_gen="Lecture interrompue : le fichier ou l’hébergement n’a pas pu lire toutes les pages. Les passages déjà lus sont conservés pour ce quiz."
+                    job["suivante"]=job["fin"]+1
+                st.rerun()
+        else:
+            nombre_cible,niv,fmt,typ,comp=job["params"]
+            with st.spinner("Préparation des questions à partir de tes extraits…"):
+                qs=produire(job["pdf"]+job["suppl"],nombre_cible,niv,fmt,typ,comp)
+            manques=job["absentes"]
+            message=f"{len(qs)} / {nombre_cible} question(s)."
+            if len(qs)<nombre_cible:
+                message+=" Le cours ne permet pas de compléter ce format sans répéter ou inventer."
+            ajouts=sum(q.niveau!=niv for q in qs)
+            if ajouts:
+                message+=f" {ajouts} à un autre niveau, indiqué sur la question."
+            if ss.info_gen:message+=" "+ss.info_gen
+            if manques:
+                apercu=", ".join(map(str,manques[:20]))
+                if len(manques)>20:apercu+=", …"
+                message+=f" {len(manques)} page(s) non lue(s) : {apercu}."
+            ss.pdf_job=None
+            ss.publication=(len(qs)==nombre_cible,message)
+            init_quiz(qs,"Ton cours",job["examen"],"")
+            st.rerun()
+    if ss.publication:
+        complet,texte_resultat=ss.publication
+        if ss.quiz:
+            texte_resultat+=" Ouvre « 2 · Répondre »."
+        (st.success if complet else st.warning)(texte_resultat)
 
 with entra:
     if not ss.quiz:
         st.info("Importe un cours, puis lance la génération dans « 1 · Préparer ».")
     else:
         st.subheader(ss.config["theme"])
-        st.caption(f"{len(ss.quiz)} questions · Niveau {ss.quiz[0].niveau}/5 · {'Examen' if ss.config['examen'] else 'Entraînement'}")
+        st.caption(f"{len(ss.quiz)} question(s) · {'Examen' if ss.config['examen'] else 'Entraînement'}")
         with st.form(f"quiz_{ss.essai}"):
             picks=[]
             for i,q in enumerate(ss.quiz,1):
                 with st.container(border=True):
                     type_q="Question ouverte" if q.ouverte else ("Choix unique" if len(q.reponses)==1 else "Choix multiple")
-                    st.markdown(f"**Question {i:02d}** · {type_q}")
+                    st.markdown(f"**Question {i:02d}** · {type_q} · {q.niveau}/5")
                     st.text(q.texte)
                     if q.ouverte:
                         libre=st.text_area(f"Ta réponse à la question {i}",key=f"s{ss.essai}_{i}",disabled=ss.rendu,max_chars=1500,height=80)
@@ -149,32 +187,39 @@ with entra:
             ss.rendu=True
             ss.alternance=picks
             for q,a in zip(ss.quiz,picks):
-                if corriger(a,q).point!=1:
+                if noter(a,q).point!=1:
                     ss.erreurs[signature(q.texte+'|'+q.citation)]={"q":q,"choix":tuple(a)}
             st.rerun()
         if ss.rendu:
             st.header("Ton bilan",anchor="resultats")
-            corrections=[corriger(a,q) for q,a in zip(ss.quiz,ss.alternance)]
-            notes=[r.point for r in corrections if r.point is not None]
-            pending=len(corrections)-len(notes)
+            corrections=[noter(a,q) for q,a in zip(ss.quiz,ss.alternance)]
+            notes=[r.point if r.point is not None else ss.audit.get(i) for i,r in enumerate(corrections)]
+            notees=[n for n in notes if n is not None]
+            pending=len(corrections)-len(notees)
             a1,a2,a3=st.columns(3)
-            a1.metric("Score automatique",f"{sum(notes)} / {len(notes)}" if notes else "Non noté")
+            total_points=points(notees)
+            a1.metric("Score automatique" if not ss.audit else "Score révisé",
+                      f"{afficher_note(total_points)} / {len(notees)}" if notees else "Non noté")
             a2.metric("Réponses à vérifier",pending)
+            if notees:
+                if pending:st.caption(f"Note provisoire : {pending} réponse(s) ouverte(s) sont hors calcul.")
+                else:st.caption(f"Note sur 20 : {afficher_note(round(20*total_points/len(notees),2))} / 20.")
+            if any(not q.ouverte and len(q.reponses)>1 for q in ss.quiz):
+                st.caption("Barème par QCM multiple : 1 pt sans écart, 0,5 pt pour 1 écart, 0,2 pt pour 2 écarts, puis 0. Une case juste oubliée ou une case fausse cochée compte pour un écart. Aucune réponse = 0.")
             revue={}
-            for q,a in zip(ss.quiz,ss.alternance):
-                for v in notions_a_revoir(a,q):
+            for i,(q,a) in enumerate(zip(ss.quiz,ss.alternance)):
+                for v in (() if notes[i]==1 else notions_a_revoir(a,q)):
                     revue.setdefault((v.notion,v.source,v.preuve),v)
             a3.metric("Extraits à revoir",len(revue))
-            if pending:
-                st.info("Les réponses ouvertes dont le sens n’a pas pu être vérifié sont hors score automatique.")
             if revue:
                 with st.expander("Plan de révision · notions et passages à reprendre",expanded=True):
                     for _,v in revue.items():
                         st.text(f"{v.notion} · {v.source}")
                         st.text(v.preuve)
             for i,(q,a,r) in enumerate(zip(ss.quiz,ss.alternance,corrections),1):
-                prefix={0:"À revoir",1:"Correct",None:"À vérifier"}[r.point]
-                with st.expander(f"{prefix} · Question {i:02d} · {q.source}",expanded=r.point!=1):
+                pt=notes[i-1]
+                prefix="À vérifier" if pt is None else f"{afficher_note(pt)} / 1"
+                with st.expander(f"{prefix} · Question {i:02d} · {q.source}",expanded=pt!=1):
                     st.text(q.texte)
                     st.markdown("**Ta réponse**")
                     st.text(" ; ".join(a) or "Aucune réponse")
@@ -195,6 +240,21 @@ with entra:
                             afficher_preuves(o.preuves)
                     st.markdown("**Extrait(s) du cours pour cette question**")
                     afficher_preuves(q.preuves)
+                    if r.point is None:
+                        key=f"audit_{ss.essai}_{i}"
+                        def choisir(key=key,index=i-1,q=q,a=a):
+                            value=ss[key]
+                            sig=signature(q.texte+'|'+q.citation)
+                            if value=="À vérifier":
+                                ss.audit.pop(index,None)
+                            else:
+                                ss.audit[index]=int(value=="Juste")
+                            if value=="Juste":
+                                ss.erreurs.pop(sig,None)
+                            else:
+                                ss.erreurs[sig]={"q":q,"choix":tuple(a)}
+                        st.radio(f"Après avoir relu la source, je juge ma réponse {i} :",["À vérifier","Juste","Fausse"],
+                                 horizontal=True,key=key,on_change=choisir)
 
 with err:
     st.subheader("Cahier d’erreurs")

@@ -7,6 +7,7 @@ from docx import Document
 from streamlit.testing.v1 import AppTest
 from examen import corriger, generer_examen, exact
 from atelier import gen_atelier, correction_options, notions_a_revoir
+from confort import afficher_note, lecture_lot, noter, points, produire
 from moteur import Question, Passage, generer, lire_pdf, lire_word, reponse_exacte
 
 T="""Proximal : situé près de l’origine d’une structure.
@@ -182,6 +183,44 @@ class Atelier(unittest.TestCase):
         self.assertGreater(len(notions_a_revoir((bad,),q)),2)
         self.assertEqual(notions_a_revoir(q.reponses,q),())
 
+class Confort(unittest.TestCase):
+    def test_six_questions_et_aucun_remplissage_invente(self):
+        for niveau in (1,2,3,4,5):
+            result=produire([Passage(M,"PDF · page 4")],6,niveau,"qcm","tous",True,seed=30)
+            self.assertEqual(len(result),6,niveau)
+            self.assertEqual(len({q.texte for q in result}),6)
+            self.assertTrue(all(not q.ouverte and all(line in M for p in q.preuves for line in p.preuve.splitlines()) for q in result))
+        court=produire([Passage("Petit titre","A")],6,5,"qcm","tous",True,seed=1)
+        self.assertEqual(court,[])
+        strict=produire([Passage(M,"A")],6,5,"qcm","unique",False,seed=1)
+        self.assertTrue(all(x.niveau==5 for x in strict))
+        self.assertTrue(all(len(x.reponses)>1 for x in produire([Passage(M,"A")],6,1,"qcm","multiple",True,seed=1)))
+
+    def test_lire_pdf_entier_au_dela_de_15_pages(self):
+        with fitz.open() as pdf:
+            for i in range(67):
+                p=pdf.new_page()
+                p.insert_text((55,90),f"Chapitre {i+1} : mots et phrases utiles pour un test de lecture.")
+            data=pdf.tobytes()
+        all_pages=[];start=1
+        while start<=67:
+            seen,missing,start=lecture_lot(data,start,67,False)
+            self.assertFalse(missing)
+            all_pages.extend(seen)
+        self.assertEqual(len(all_pages),67)
+        self.assertEqual(all_pages[-1].source,"PDF · page 67")
+        seen,missing,next_page=lecture_lot(data,31,37,True)
+        self.assertEqual((len(seen),missing,next_page),(3,[],34))
+
+    def test_barème_qcm_et_score_sans_arrondi_flottant(self):
+        q=gen_atelier([Passage(M,"A")],1,3,"qcm","multiple",seed=3)[0]
+        bad=next(v for v in q.choix if v not in q.reponses)
+        self.assertEqual(noter(q.reponses,q).point,1)
+        self.assertEqual(noter((q.reponses[0],),q).point,0.5)
+        self.assertEqual(noter((q.reponses[0],bad),q).point,0.2)
+        self.assertEqual(noter((),q).point,0)
+        self.assertEqual(afficher_note(points([0.2,0.2,0.2,0.5])),"1,1")
+
 class Interface(unittest.TestCase):
     def app(self):
         return AppTest.from_file('app.py',default_timeout=12).run()
@@ -195,6 +234,34 @@ class Interface(unittest.TestCase):
         self.bouton(app,"Générer le quiz").click().run()
         self.assertFalse(app.exception)
         return app.session_state["quiz"]
+
+    def test_app_assemble_un_quiz_de_six_sur_pdf_long(self):
+        from streamlit.delta_generator import DeltaGenerator
+        class Fichier(BytesIO):
+            file_id="fixture-pdf"
+            def __init__(self,data):
+                super().__init__(data)
+                self.size=len(data)
+        with fitz.open() as pdf:
+            for i in range(34):
+                p=pdf.new_page()
+                p.insert_text((55,76),f"Chapitre {i+1} : mots et phrases utiles pour un test de lecture.")
+                if i==33:
+                    for j,line in enumerate(M.splitlines()[:8]):
+                        p.insert_text((55,102+j*19),line)
+            data=pdf.tobytes()
+        file=Fichier(data)
+        def upload(self,label,*args,**kwargs):
+            return file if label=="PDF" else None
+        with patch.object(DeltaGenerator,"file_uploader",upload):
+            app=self.app()
+            next(x for x in app.toggle if x.label.startswith("Lire les pages scannées")).set_value(False)
+            next(x for x in app.number_input if x.label=="Nombre de questions").set_value(6).run()
+            self.bouton(app,"Générer le quiz").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(len(app.session_state["quiz"]),6)
+        self.assertTrue(any("6 / 6" in x.value for x in app.success))
+        self.assertTrue(any("34" in q.source for q in app.session_state["quiz"]))
 
     def test_session_choix_unique(self):
         app=self.app()
@@ -229,5 +296,10 @@ class Interface(unittest.TestCase):
         self.bouton(app,"Corriger le quiz").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.metric[1].value,"1")
+        next(x for x in app.radio if "je juge" in x.label).set_value("Juste").run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.metric[1].value,"0")
+        self.assertTrue(app.metric[0].value.startswith("1 /"))
+        self.assertTrue(any("Note sur 20" in x.value for x in app.caption))
 
 if __name__=="__main__":unittest.main()
