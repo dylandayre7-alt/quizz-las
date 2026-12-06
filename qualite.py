@@ -16,6 +16,8 @@ from notes_word import questions_ratios
 from cas_appliques import questions_appliquees, sequences_explicites
 from word_raisonnement import comparaisons as comparaisons_word, tableaux as tableaux_word, listes_ordonnees
 from contrastes_sourcables import questions_contrastes
+from dossiers_notes import dossiers_notes
+from seuils_notes import questions_seuils
 
 # Une entrée avec deux-points n'est pas forcément une définition.
 FORME_DEFINITION = re.compile(
@@ -266,7 +268,7 @@ def cas(passages):
 
 def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
     historique=historique or {}
-    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(questions_appliquees(passages,rng))+list(sequences_explicites(passages,rng))+list(questions_contrastes(passages,rng))+list(comparaisons_word(passages,rng))+list(tableaux_word(passages,rng))+list(listes_ordonnees(passages,rng))+list(questions_ratios(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
+    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(questions_appliquees(passages,rng))+list(sequences_explicites(passages,rng))+list(dossiers_notes(passages,rng))+list(questions_seuils(passages,rng))+list(questions_contrastes(passages,rng))+list(comparaisons_word(passages,rng))+list(tableaux_word(passages,rng))+list(listes_ordonnees(passages,rng))+list(questions_ratios(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
     def accepte(q):
         if re.search(r"fiches? ont perdu|rétablir les légendes|restitue .*fiches",q.texte+" "+q.contexte,re.I):
             return False
@@ -303,6 +305,11 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
     ouverts=[q for q in candidats if q.ouverte]
     fermes=[q for q in candidats if not q.ouverte]
     result=[]; vus=set(); formes=set(); dossiers=set()
+    def preuve_cle(q):
+        preuves=tuple(sorted({(p.source,canon(p.preuve)) for p in q.preuves}))
+        # Deux compétences réellement différentes peuvent mobiliser le même
+        # paragraphe. En revanche un même cas ne doit pas revenir en QCM et ouvert.
+        return (q.cle_dossier, preuves) if q.cle_dossier.startswith("application:notes:") else preuves
     for _ in range(nombre):
         if mode=="mixte":
             pools=(fermes,ouverts) if len(result)%2==0 else (ouverts,fermes)
@@ -310,7 +317,7 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
             pools=(ouverts,) if mode=="ouverte" else (fermes,)
         def prochaine(pool):
             for q in pool:
-                key=tuple(sorted({(p.source,canon(p.preuve)) for p in q.preuves}))
+                key=preuve_cle(q)
                 if key not in vus and (canon(q.texte),canon(q.contexte)) not in formes and (not q.cle_dossier or q.cle_dossier not in dossiers):
                     return historique.get(cle_question(q),0)
             return float("inf")
@@ -320,7 +327,7 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
         for pool in pools:
             while pool:
                 q=pool.pop(0)
-                key=tuple(sorted({(p.source,canon(p.preuve)) for p in q.preuves}))
+                key=preuve_cle(q)
                 forme=(canon(q.texte),canon(q.contexte))
                 if key not in vus and forme not in formes and (not q.cle_dossier or q.cle_dossier not in dossiers):
                     result.append(q);vus.add(key);formes.add(forme);ajout=True

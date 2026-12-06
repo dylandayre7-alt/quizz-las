@@ -805,4 +805,42 @@ class ContrastesWord(unittest.TestCase):
         self.assertFalse(list(questions_contrastes(cours[1:],Random(3))))
 
 
+class MiniDossiersNotes(unittest.TestCase):
+    def test_deux_questions_distinctes_sur_un_meme_paragraphe(self):
+        src="Word · paragraphe 21"
+        p=[Passage("Sert a absorber les fluides en excès (tête et corps). Maturation des spz acquisition de la mobilité ; aptitude à se fixer sur une zone pellucide. Stockage des spz (queue).",src)]
+        for choix in ("unique","multiple"):
+            qs=produire(p,10,2,"qcm",choix,True,seed=4)
+            self.assertEqual({q.cle_dossier for q in qs},{
+                 "application:notes:r-epi-maturation","application:notes:r-epi-fonc"})
+            self.assertTrue(all(len(set(q.choix))==5 and noter(q.reponses,q).point==1 for q in qs))
+
+    def test_ne_neglige_pas_un_indice_source_requis(self):
+        passage=Passage("Hypothalamus libère de la gonadolibérine (GnRH).","Word · paragraphe 1")
+        qs=produire([passage],10,2,"qcm","unique",True,seed=4)
+        self.assertFalse(any(q.cle_dossier=="application:notes:r-axe" for q in qs))
+
+    def test_seuil_regles_separees_dans_word(self):
+        notes=[
+          "Si l’indice de stabilité est inférieur à 15 points, le dossier est classé provisoire.",
+          "Lorsque l’indice de stabilité est supérieur ou égal à 15 points, le dossier est classé définitif."
+        ]
+        d=Document()
+        for note in notes:
+            d.add_paragraph(note)
+        b=BytesIO();d.save(b)
+        ps=lire_word(b.getvalue())
+        for choix in ("unique","multiple"):
+            qs=produire(ps,10,4,"qcm",choix,False,seed=4)
+            q=next(q for q in qs if q.cle_dossier.startswith("application:seuil:"))
+            self.assertEqual(len(set(q.choix)),5)
+            self.assertEqual(noter(q.reponses,q).point,1)
+            self.assertIn("B : 15 points vérifie",q.explication)
+            self.assertIn("classé définitif",q.explication)
+            self.assertTrue(all(o.preuves and o.motif for o in q.options))
+        # Un trou à la limite ne permet pas de trancher le cas.
+        ps[1]=Passage(ps[1].texte.replace(" ou égal",""),ps[1].source)
+        self.assertFalse(any(q.cle_dossier.startswith("application:seuil:")
+                         for q in produire(ps,10,4,"qcm","unique",False,seed=4)))
+
 if __name__=="__main__":unittest.main()

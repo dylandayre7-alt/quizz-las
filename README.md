@@ -90,3 +90,9 @@ Le générateur peut maintenant comparer des relations écrites dans le cours, i
 
 Les phrases qui attribuent des actions explicites à des éléments proches peuvent être comparées, même quand les verbes ne sont pas identiques. Les propositions incorrectes échangent des attributions que les extraits permettent de comparer, et le corrigé cite ces extraits. Les titres composés et les sujets ambigus ne sont pas reformulés automatiquement.
 Les cas de tissus musculaires sont proposés seulement quand toutes les observations nécessaires sont présentes dans le document. Le niveau d’un cas dépend du raisonnement demandé ; en examen, rien n’est remonté artificiellement à 5/5.
+
+### Révisions de cours abrégés
+
+Les dossiers d’anatomie masculine, de tissu osseux, d’hématologie descriptive et de biologie cellulaire sont proposés uniquement si le cours importé contient les preuves nécessaires. Les corrigés comparent les profils ou expliquent l’erreur de chaque option. Deux questions peuvent utiliser un même paragraphe si elles examinent deux notions distinctes ; les variantes ouverte et QCM d’un même cas ne sont pas cumulées.
+
+Hors de ces thèmes, le générateur peut aussi croiser des règles de seuil complémentaires écrites dans des blocs séparés, en utilisant notamment le cas d’égalité pour construire le raisonnement. La difficulté demeure indiquée pour chaque question ; on ne promet ni dix questions de niveau 5 ni une génération sur tout document. Aucun service supplémentaire, compte ou abonnement.
