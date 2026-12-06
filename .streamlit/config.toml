@@ -2,3 +2,11 @@
 gatherUsageStats = false
 [server]
 maxUploadSize = 40
+
+[theme]
+base = "light"
+primaryColor = "#1b7465"
+backgroundColor = "#f4f8f6"
+secondaryBackgroundColor = "#e7f2ee"
+textColor = "#18342e"
+font = "sans serif"

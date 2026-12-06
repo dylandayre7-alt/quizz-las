@@ -6,6 +6,7 @@ import fitz
 from docx import Document
 from streamlit.testing.v1 import AppTest
 from examen import corriger, generer_examen, exact
+from atelier import gen_atelier, correction_options, notions_a_revoir
 from moteur import Question, Passage, generer, lire_pdf, lire_word, reponse_exacte
 
 T="""Proximal : situé près de l’origine d’une structure.
@@ -129,64 +130,104 @@ class Examen(unittest.TestCase):
     def test_refus_remplissage_automatique(self):
         self.assertEqual(generer_examen([Passage("Le tendon transmet la force. Phrase isolée.","A")],20),[])
 
+M="""Proximal : situé près du point de référence dans le plan de comparaison.
+Distal : situé loin du point de référence dans le plan de comparaison.
+Médial : situé près du plan médian pris comme point de référence.
+Latéral : situé loin du plan médian pris comme point de référence.
+Crânial : orienté vers la tête dans ce système de référence.
+Caudal : orienté vers la queue dans ce système de référence.
+Systole : phase de contraction d’une cavité cardiaque.
+Diastole : phase de relâchement d’une cavité cardiaque.
+Cas : Une cavité se contracte et éjecte son contenu. Quelle phase est observée ? → Systole
+Cas : La cavité se relâche après une contraction. Quelle phase est observée ? → Diastole
+Cas : L’articulation la plus proche du point de départ du membre est observée. Quel repère la décrit ? → Proximal
+Cas : L’articulation la plus éloignée du point de départ du membre est observée. Quel repère la décrit ? → Distal
+Cas : Une structure est décalée de côté par rapport au plan médian. Quel repère la décrit ? → Latéral"""
+
+class Atelier(unittest.TestCase):
+    def test_niveaux_et_provenance(self):
+        for lvl in range(1,6):
+            qs=gen_atelier([Passage(M,"PDF · page 4")],15,lvl,format="mixte",seed=3)
+            self.assertTrue(qs,lvl)
+            for q in qs:
+                self.assertEqual(q.niveau,lvl)
+                for ex in q.preuves:
+                    self.assertTrue(all(l in M for l in ex.preuve.splitlines()))
+                for o in q.options:
+                    self.assertTrue(all(l in M for p in o.preuves for l in p.preuve.splitlines()))
+                    self.assertTrue(any(o.texte in p.preuve for p in o.preuves),o)
+                    self.assertTrue(o.motif)
+
+    def test_selecteurs_et_diffusion_attendue(self):
+        for lvl,choix,format,nb in ((1,"unique","qcm",1),(2,"unique","qcm",1),(3,"multiple","qcm",2),(4,"multiple","qcm",3),(5,"unique","qcm",1)):
+            qs=gen_atelier([Passage(M,"Notes · bloc 1")],10,lvl,format,choix,seed=8)
+            self.assertTrue(qs,lvl)
+            self.assertTrue(all(len(q.reponses)==nb and not q.ouverte for q in qs))
+        self.assertEqual(gen_atelier([Passage("Petit titre","A")],10,5),[])
+        self.assertEqual(gen_atelier([Passage("Cas : Une situation biologique pourrait modifier ce résultat. → Inoculation expérimentale","A")],5,5,"ouverte"),[])
+
+    def test_lien_entre_deux_paragraphes_word(self):
+        p=[Passage("Cas : Chez un chien, une cavité se contracte et éjecte son contenu.","Word · paragraphe 1"),
+           Passage("Réponse : Systole","Word · paragraphe 2")]
+        qs=gen_atelier(p,5,5,"ouverte")
+        self.assertEqual(len(qs),1)
+        self.assertEqual(len(qs[0].preuves),2)
+        self.assertEqual(qs[0].reponses,("Systole",))
+
+    def test_pourquoi_et_plan_revision(self):
+        q=gen_atelier([Passage(M,"PDF · page 4")],1,3,"qcm","multiple",seed=9)[0]
+        bad=next(o.texte for o in q.options if o.texte not in q.reponses)
+        res=correction_options((bad,),q)
+        self.assertEqual([x[1].texte for x in res if x[2] and not x[3]],[bad])
+        self.assertGreater(len(notions_a_revoir((bad,),q)),2)
+        self.assertEqual(notions_a_revoir(q.reponses,q),())
+
 class Interface(unittest.TestCase):
-    def test_demo_examen_et_corrige(self):
-        app=AppTest.from_file('app.py',default_timeout=12).run()
-        next(x for x in app.toggle if x.label=="Mode examen").set_value(True).run()
-        next(x for x in app.button if x.label=="Essayer la démo").click().run()
-        qs=app.session_state["quiz"]
-        self.assertTrue(app.multiselect)
-        self.assertGreater(len(app.text_area),1)
-        self.assertFalse(any(v.label=="Indice" for v in app.expander))
-        self.assertTrue(any(q.texte.startswith(("QRM","Vignette","Compare")) for q in qs))
-        app.multiselect[0].set_value(list(next(q for q in qs if not q.ouverte).reponses))
-        app.text_area[1].set_value("Ma réponse rédigée autrement.")
-        next(x for x in app.button if x.label=="Corriger le quiz").click().run()
-        self.assertFalse(app.exception)
-        self.assertEqual(app.metric[0].value,f"1 / {len(qs)-1}")
-        self.assertTrue(any("À vérifier" in x.label for x in app.expander))
+    def app(self):
+        return AppTest.from_file('app.py',default_timeout=12).run()
 
-    def test_session_complete(self):
-        app=AppTest.from_file('app.py',default_timeout=12).run()
-        self.assertFalse(app.exception)
-        self.assertTrue(all('gemini' not in x.label.lower() for x in app.text_input))
-        next(x for x in app.selectbox if x.label=="Format des questions").select("QCM").run()
-        next(x for x in app.button if x.label=="Essayer la démo").click().run()
-        self.assertGreaterEqual(len(app.multiselect),6)
-        self.assertGreater(len(app.expander),0)
-        qs=app.session_state["quiz"]
-        app.multiselect[0].set_value(list(qs[0].reponses))
-        next(x for x in app.button if x.label=="Corriger le quiz").click().run()
-        self.assertFalse(app.exception)
-        self.assertEqual(app.metric[0].value,f"1 / {len(qs)}")
-        self.assertEqual(len(app.session_state["erreurs"]),len(qs)-1)
-        next(x for x in app.button if x.label=="Refaire uniquement mes erreurs").click().run()
-        self.assertFalse(app.exception)
-        self.assertEqual(len(app.multiselect),len(qs)-1)
-        self.assertTrue(all(not v.value for v in app.multiselect))
-    def test_questions_ouvertes_interface(self):
-        app=AppTest.from_file('app.py',default_timeout=12).run()
-        next(x for x in app.selectbox if x.label=="Format des questions").select("Questions ouvertes").run()
-        app.text_area[0].set_value(T).run()
-        next(x for x in app.button if x.label=="Générer le quiz").click().run()
-        qs=app.session_state["quiz"]
-        self.assertEqual(len(app.multiselect),0)
-        self.assertGreaterEqual(len(qs),6)
-        app.text_area[1].set_value(qs[0].reponses[0])
-        app.text_area[2].set_value("Ma réponse rédigée autrement.")
-        next(x for x in app.button if x.label=="Corriger le quiz").click().run()
-        self.assertFalse(app.exception)
-        self.assertEqual(app.metric[0].value,f"1 / {len(qs)-1}")
-        self.assertTrue(any("À vérifier" in x.label for x in app.expander))
-        next(x for x in app.button if x.label=="Refaire uniquement mes erreurs").click().run()
-        self.assertEqual(len(app.text_area),len(qs))
+    def bouton(self,app,label):
+        return next(x for x in app.button if x.label==label)
 
-    def test_coller_mode_examen(self):
-        app=AppTest.from_file('app.py',default_timeout=12).run()
+    def start(self,app,level):
+        next(x for x in app.slider if x.label=="Difficulté").set_value(level)
+        app.text_area[0].set_value(M).run()
+        self.bouton(app,"Générer le quiz").click().run()
+        self.assertFalse(app.exception)
+        return app.session_state["quiz"]
+
+    def test_session_choix_unique(self):
+        app=self.app()
+        q=self.start(app,2)[0]
+        radios=[r for r in app.radio if r.label.startswith("Réponse à la question")]
+        self.assertIsNone(radios[0].value)
+        radios[0].set_value(q.choix.index(q.reponses[0]))
+        self.bouton(app,"Corriger le quiz").click().run()
+        self.assertFalse(app.exception)
+        self.assertTrue(app.metric[0].value.startswith("1 /"))
+        self.bouton(app,"Refaire uniquement mes erreurs").click().run()
+        self.assertFalse(app.exception)
+
+    def test_session_cases_a_cocher_et_explications(self):
+        app=self.app()
         next(x for x in app.toggle if x.label=="Mode examen").set_value(True)
-        app.text_area[0].set_value(T).run()
-        next(x for x in app.button if x.label=="Générer le quiz").click().run()
+        q=self.start(app,3)[0]
+        self.assertFalse(any(x.label=="Indice" for x in app.expander))
+        bad=next(o.texte for o in q.options if o.texte not in q.reponses)
+        app.checkbox[q.choix.index(bad)].check()
+        self.bouton(app,"Corriger le quiz").click().run()
         self.assertFalse(app.exception)
-        self.assertTrue(app.multiselect)
-        self.assertFalse(any(v.label=="Indice" for v in app.expander))
+        self.assertTrue(any("Cochée à tort" in x.value for x in app.caption))
+        self.assertTrue(any("Bonne réponse oubliée" in x.value for x in app.caption))
+        self.assertTrue(any("notions et passages" in x.label for x in app.expander))
+
+    def test_reponse_ouverte_non_determinable(self):
+        app=self.app()
+        next(x for x in app.radio if x.label=="Format").set_value("Questions ouvertes")
+        self.start(app,5)
+        app.text_area[1].set_value("Ma réponse rédigée autrement.")
+        self.bouton(app,"Corriger le quiz").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.metric[1].value,"1")
+
 if __name__=="__main__":unittest.main()
