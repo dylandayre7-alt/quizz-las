@@ -8,6 +8,7 @@ from atelier import Extrait, Option, extraire_cas, lire_faits, make, propre
 from diapositives import listes, libelle
 from examen import Correction, exact
 from dossiers import questions_dossiers, questions_strategie
+from ancrage import questions_ancres, chaines_causales, transitions_documentees
 from sources_cas import cas_sourcables, cas_comparaison_tableau, cas_conditions
 from moteur import canon, compact, unique
 
@@ -238,7 +239,7 @@ def cas(passages):
         yield evaluer(q,"Le document donne explicitement cette réponse pour ce cas. Il n’en fournit pas nécessairement la justification.", (reponse,))
 
 def selection(passages,nombre,niveau,mode,choix,completer,rng):
-    candidats=list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
+    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
     def accepte(q):
         if not completer and q.niveau!=niveau:
             return False

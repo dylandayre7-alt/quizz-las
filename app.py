@@ -100,9 +100,12 @@ with gen:
     if lancer:
         try:
             extra=[]
+            word_lu=None
             if word:
                 if word.size>8*1024**2:raise ValueError("Le fichier Word dépasse 8 Mo.")
-                extra.extend(lire_word(word.getvalue()))
+                extraits_word=lire_word(word.getvalue())
+                word_lu=sum(not x.source.startswith("Word · paragraphes ") for x in extraits_word)
+                extra.extend(extraits_word)
             if len(texte)>120000:raise ValueError("Colle au plus 120 000 caractères à la fois.")
             extra.extend(Passage(p.strip(),f"Notes collées · bloc {i}")
                          for i,p in enumerate(texte.split("\n\n"),1) if p.strip())
@@ -110,7 +113,7 @@ with gen:
             ss.publication=None
             ss.pdf_job={"fichier":pdf.file_id if pages else None,"ocr":ocr,"suivante":debut,
                         "debut":debut,"fin":fin if pages else 0,"pdf":[],"absentes":{},"suppl":extra,"pause":False,
-                        "params":(int(nombre),difficulte,mode,choix,completer),"examen":examen}
+                        "params":(int(nombre),difficulte,mode,choix,completer),"examen":examen,"word_lu":word_lu}
         except Exception as e:
             st.error(str(e) if isinstance(e,ValueError) else "Impossible d’ouvrir ce fichier Word.")
     job=ss.pdf_job
@@ -148,10 +151,18 @@ with gen:
                 if job["examen"]:
                     message+=" Le mode examen ne garde que les questions de niveau 5 que le cours permet de justifier. Aucun remplacement par un niveau inférieur."
                 else:
-                    message+=" Les autres extraits ne permettent pas de construire une question et un corrigé assez clairs dans ce format."
+                    if not qs:
+                        message+=" Aucun énoncé n’a pu être rattaché à un corrigé vérifiable avec ces réglages. Essaie « Questions ouvertes » ou autorise les autres niveaux."
+                    else:
+                        message+=" Les autres extraits ne permettent pas de construire une question et un corrigé assez clairs dans ce format."
             ajouts=sum(q.niveau!=niv for q in qs)
             if ajouts:
                 message+=f" {ajouts} à un autre niveau, indiqué sur la question."
+            word_lu=job.get("word_lu")
+            if word_lu==0:
+                message+=" Aucun texte lisible n’a été extrait du Word. S’il contient des captures, essaie sa version PDF avec l’OCR."
+            elif word_lu and not qs:
+                message+=f" Word lu : {word_lu} bloc(s) de texte. La limite vient de la génération, pas de l’ouverture du fichier."
             if ss.info_gen:message+=" "+ss.info_gen
             labels={"titre":"diapositive(s) de titre","figure":"figure(s) sans texte exploitable",
                     "vide":"page(s) vide(s)","illisible":"page(s) non déchiffrée(s)",

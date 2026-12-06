@@ -58,3 +58,10 @@ Les dossiers quantitatifs ne sont créés que si les données **et** le résulta
 Les fichiers Word .docx passent par le même moteur de questions et de corrigés que le PDF. Le lecteur conserve les paragraphes, les listes et les tableaux textuels. Des exercices peuvent exploiter des tableaux numériques à deux critères ou des règles conditionnelles clairement énoncées. Les images intégrées à Word ne sont pas lues.
 
 Le mode examen reste strict. Des cas supplémentaires sont proposés en histologie et sur la maturation de l’ARNm lorsque toutes les preuves nécessaires sont retrouvées. La couverture dépend du cours et de son format. Dans un PDF, l’OCR tente aussi les pages mixtes ou les illustrations peu textuelles ; leurs légendes ne sont pas utilisées si elles ne sont pas suffisamment lisibles.
+
+### Questions hors des chapitres prédéfinis
+Le moteur peut aussi fabriquer de nouveaux énoncés à partir de définitions complètes et de relations explicites : rôle, localisation, composition, ordre ou lien de cause à effet. Le corrigé reste lié aux extraits du document. Pour une comparaison à étapes, le moteur exige deux maillons dont les termes correspondent dans le cours. En l’absence de preuves ou de choix suffisamment pertinents, il ne complète pas avec des faits extérieurs. Le mode examen ne descend jamais sous le niveau 5.
+
+Word : les paragraphes, listes, tableaux et encadrés textuels sont lus ; une capture d’écran dans Word ne devient pas du texte. Le diagnostic distingue un fichier sans texte d’un fichier lu mais insuffisant pour le format sélectionné.
+
+En mode examen, le moteur peut inventer une consigne (par exemple comparer un trajet direct et un trajet indirect). Il ne l’accepte que si chaque transition, y compris le trajet marqué direct, est explicitement dans le document. Ce contrôle ne garantit pas la correction de tous les supports ni la fiabilité des faits eux-mêmes.
