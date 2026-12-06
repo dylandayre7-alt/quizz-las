@@ -277,6 +277,23 @@ def lire_word(data):
             src=f"Word · tableau {t}"
             texte="\n".join(" | ".join(r) for r in lignes if any(r))
             if texte:paras.append(Passage(texte,src))
+    # Certaines fiches contiennent des encadrés ou des contrôles de contenu.
+    # Leur texte est dans le corps du document mais hors des paragraphes
+    # de premier niveau ; ne lis ni commentaires ni parties externes.
+    from docx.oxml.ns import qn
+    encadres=[]
+    for box in d.element.body.iter():
+        if box.tag not in (qn("w:txbxContent"),qn("w:sdtContent")):
+            continue
+        for para in box.iter(qn("w:p")):
+            val=compact(Paragraph(para,d).text)
+            if val:
+                encadres.append(val)
+    deja={canon(compact(x.texte)) for x in paras}
+    for n,val in enumerate(encadres,1):
+        if canon(val) not in deja:
+            paras.append(Passage(val,f"Word · encadré {n}"))
+            deja.add(canon(val))
     # Les listes Word perdent leurs marqueurs à l'extraction. Restitue aussi
     # leur contexte en conservant les numéros des paragraphes originaux.
     paragraphs=d.paragraphs

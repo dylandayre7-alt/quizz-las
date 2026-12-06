@@ -311,6 +311,106 @@ class Dossiers(unittest.TestCase):
         self.assertIn("démarche",qs[-1].texte)
         self.assertEqual(produire([Passage(DOSSIER_NUM.replace("only 3 days","only 2 days"),"P")],6,5,"mixte","tous",True,8,examen=True),[])
 
+COURS_INEDITS = {
+"hydrologie": [
+("Parcours de l’eau", [
+"L’évaporation est la transformation de l’eau liquide en vapeur.",
+"La condensation est la transformation de la vapeur d’eau en eau liquide.",
+"La sublimation est la transformation directe de la glace en vapeur d’eau.",
+"La solidification est la transformation de l’eau liquide en glace.",
+"La fusion est la transformation de la glace en eau liquide.",
+"La précipitation est la chute de l’eau condensée vers la surface du sol.",
+"La fonte rapide du manteau neigeux entraîne une hausse du débit du torrent.",
+"Une hausse du débit du torrent provoque une montée du niveau de la rivière.",
+"La baisse du niveau de la rivière provoque le retrait de l’eau des berges.",
+"Le retrait de l’eau des berges entraîne l’exposition des sédiments déposés.",
+]),
+("Pluie et infiltration",[
+"Le sol argileux retient l’eau dans ses petits pores.",
+"Le sol sableux laisse s’infiltrer rapidement l’eau de pluie.",
+"Le fossé végétalisé ralentit l’eau de ruissellement.",
+"Le bassin de rétention limite la vitesse d’arrivée de l’eau en aval.",
+"Le sol imperméabilisé favorise le ruissellement vers les zones basses.",
+"La végétation dense limite le ruissellement à la surface du sol.",
+]),
+],
+"optique":[
+("Vision et correction",[
+"La réflexion est le renvoi de la lumière par une surface.",
+"La réfraction est le changement de direction de la lumière entre deux milieux.",
+"La diffraction est l’étalement de la lumière au voisinage d’un obstacle.",
+"La dispersion est la séparation de la lumière selon ses longueurs d’onde.",
+"La lumière monochromatique contient une seule longueur d’onde.",
+"La lumière polychromatique contient plusieurs longueurs d’onde.",
+"Le miroir plan produit une image virtuelle de l’objet.",
+"Le miroir convexe produit une image droite et réduite de l’objet.",
+"Le diaphragme régule la quantité de lumière qui traverse l’appareil.",
+"Le filtre coloré réduit la quantité de lumière transmise dans certaines bandes.",
+"Le prisme produit une séparation des composantes de la lumière blanche.",
+"Le réseau produit des maxima de lumière à des angles déterminés.",
+]),
+],
+}
+def docx_cours(chap):
+ d=Document()
+ for titre,notes in chap:
+  d.add_heading(titre,level=1)
+  for n in notes:d.add_paragraph(n)
+ b=BytesIO();d.save(b);return b.getvalue()
+
+class AncrageGenerique(unittest.TestCase):
+    def test_domaines_ordinaires_hors_banque(self):
+        for theme,chap in COURS_INEDITS.items():
+            source=lire_word(docx_cours(chap))
+            for mode,type_q in (("qcm","unique"),("qcm","multiple"),("ouverte","tous"),("mixte","tous")):
+                qs=produire(source,10,2,mode,type_q,True,seed=8)
+                self.assertGreaterEqual(len(qs),6)
+                if theme=="hydrologie" or type_q!="multiple":
+                    self.assertEqual(len(qs),10)
+                if mode=="mixte":
+                    self.assertEqual(sum(q.ouverte for q in qs),5)
+                for q in qs:
+                    self.assertTrue(q.explication and q.preuves)
+                    self.assertNotIn("cas-sources",q.cle_dossier)
+                    for e in [*q.preuves,*(p for o in q.options for p in o.preuves)]:
+                        self.assertTrue(any(p.source==e.source and e.preuve in p.texte for p in source),e)
+                    if not q.ouverte:
+                        self.assertEqual(noter(q.reponses,q).point,1)
+                        self.assertIsNotNone(next(o for o in q.choix if o not in q.reponses))
+
+    def test_examen_exige_deux_maillons_sans_promouvoir_une_definition(self):
+        p=lire_word(docx_cours(COURS_INEDITS["hydrologie"]))
+        qs=produire(p,10,2,"mixte","tous",True,seed=8,examen=True)
+        self.assertEqual(len(qs),3)
+        self.assertTrue(all(q.niveau==5 for q in qs))
+        chaines=[q for q in qs if q.cle_dossier.startswith("chaine:")]
+        trajets=[q for q in qs if q.cle_dossier.startswith("trajet:")]
+        self.assertEqual(len(chaines),2)
+        self.assertEqual(len(trajets),1)
+        self.assertTrue(all(len(q.preuves)==2 for q in chaines))
+        self.assertEqual(len(trajets[0].preuves),3)
+        amputes=[x for x in p if "provoque" not in x.texte and "sublimation" not in x.texte]
+        self.assertEqual(produire(amputes,10,5,"mixte","tous",True,seed=8,examen=True),[])
+
+    def test_trajet_avance_quand_les_trois_passages_sont_presents(self):
+        p=lire_word(docx_cours(COURS_INEDITS["hydrologie"]))
+        p=[x for x in p if "transformation" in x.texte]
+        for fmt,type_q in (("qcm","unique"),("qcm","multiple"),("ouverte","tous")):
+            qs=produire(p,10,5,fmt,type_q,False,seed=8,examen=True)
+            self.assertEqual(len(qs),1)
+            q=qs[0]
+            self.assertIn("Le parcours A",q.contexte)
+            self.assertTrue(all(any(z.source==ex.source and ex.preuve in z.texte for z in p) for ex in q.preuves))
+            self.assertIn("fusion",q.explication)
+            self.assertIn("évaporation",q.explication)
+            self.assertIn("sublimation",q.explication)
+
+    def test_pas_de_question_depuis_titre_tronque_ou_hypothese(self):
+        mauvais=[Passage("Résultats : à compléter", "A"),Passage("La méthode utilise des", "B"),
+                 Passage("Il produit la réponse sous toutes les conditions.", "C"),
+                 Passage("La conclusion serait probablement un gain de vitesse.", "D")]
+        self.assertEqual(produire(mauvais,10,2,"qcm","tous",True,seed=8),[])
+
 class Interface(unittest.TestCase):
     def app(self):
         return AppTest.from_file('app.py',default_timeout=12).run()
@@ -324,6 +424,25 @@ class Interface(unittest.TestCase):
         self.bouton(app,"Générer le quiz").click().run()
         self.assertFalse(app.exception)
         return app.session_state["quiz"]
+
+    def test_app_import_d_un_word_hors_banque_et_corrige(self):
+        from streamlit.delta_generator import DeltaGenerator
+        class Fichier(BytesIO):
+            def __init__(self,data):
+                super().__init__(data)
+                self.size=len(data)
+        fichier=Fichier(docx_cours(COURS_INEDITS["hydrologie"]))
+        def upload(self,label,*args,**kwargs):
+            return fichier if label.startswith("Notes Word") else None
+        with patch.object(DeltaGenerator,"file_uploader",upload):
+            app=self.app()
+            self.bouton(app,"Générer le quiz").click().run()
+            self.assertFalse(app.exception)
+            self.assertTrue(any("10 / 10" in x.value for x in app.success))
+            self.bouton(app,"Corriger le quiz").click().run()
+            self.assertFalse(app.exception)
+            self.assertTrue(any("Ce qu’il fallait comprendre" in m.value for m in app.markdown))
+            self.assertTrue(any("Word · paragraphe" in c.value for c in app.caption))
 
     def test_app_assemble_un_quiz_de_six_sur_pdf_long(self):
         from streamlit.delta_generator import DeltaGenerator
