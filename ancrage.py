@@ -149,9 +149,27 @@ def questions_ancres(passages,rng):
         voisins=[b for b in groupes[a.famille] if accord(a,b)
                  and not any(label(c.sujet)==label(b.sujet) and canon(c.objet)==canon(a.objet) for c in groupes[a.famille])
                  and label(b.sujet) and not re.search(r"(?<!\w)"+re.escape(label(b.sujet))+r"(?!\w)",canon(a.objet))]
+        # Dans le même chapitre, une autre notion proche peut servir de
+        # distracteur même si sa relation utilise un autre verbe. La question
+        # vise l'attribution précise du passage, pas la fausseté hors contexte.
+        if len({label(b.sujet) for b in voisins})<4:
+            candidats={label(b.sujet) for b in voisins}
+            for b in rs:
+                if label(b.sujet) in candidats or label(b.sujet)==label(a.sujet):
+                    continue
+                if b.section!=a.section or abs(b.rang-a.rang)>8 or b.famille==a.famille:
+                    continue
+                if not (mots(a.objet+" "+a.sujet)&mots(b.objet+" "+b.sujet)):
+                    continue
+                if any(label(c.sujet)==label(b.sujet) and canon(c.objet)==canon(a.objet) for c in rs):
+                    continue
+                if re.search(r"(?<!\w)"+re.escape(label(b.sujet))+r"(?!\w)",canon(a.objet)):
+                    continue
+                voisins.append(b)
+                candidats.add(label(b.sujet))
         if not voisins:
             continue
-        voisins.sort(key=lambda b:(-len(mots(a.objet)&mots(b.objet)),abs(a.rang-b.rang)))
+        voisins.sort(key=lambda b:(b.famille!=a.famille,-len(mots(a.objet)&mots(b.objet)),abs(a.rang-b.rang)))
         noms={label(a.sujet)}
         opts=[Option(a.sujet,preuves,exp)]
         for b in voisins:
@@ -162,7 +180,8 @@ def questions_ancres(passages,rng):
             if len(opts)>=5:
                 break
         if len(opts)>=2:
-            yield form(make(prompt,opts,[a.sujet],preuves,niv,rng))
+            qcm_prompt=f"Dans le cours, à quelle notion est attribuée cette description : « {a.verbe} {a.objet} » ?"
+            yield form(make(qcm_prompt,opts,[a.sujet],preuves,niv,rng))
 
     for sous in groupes.values():
         retenus=defaultdict(int)
@@ -263,10 +282,13 @@ def chaines_causales(passages,rng):
             o3=Option(f"{haut(c)} → {b}",preuves,"Le passage décrit le sens inverse à ce stade de la chaîne.")
             o4=Option(f"{haut(b)} → {a}",preuves,"Le passage décrit le sens inverse à ce stade de la chaîne.")
             en=f"Quels liens, dans leur bon sens, reconstituent le mécanisme de « {a} » à « {c} » décrit dans le cours ?"
-            yield form(make(en,[o1,o2,o3,o4],[o1.texte,o2.texte],preuves,5,rng))
+            o5=Option(f"{haut(a)} → {c} (sans étape intermédiaire)",preuves,"Le mécanisme documenté passe par un maillon intermédiaire.")
+            yield form(make(en,[o1,o2,o3,o4,o5],[o1.texte,o2.texte],preuves,5,rng))
             chaines=[Option(f"{haut(a)} → {b} → {c}",preuves,exp),
                      Option(f"{haut(a)} → {c} → {b}",preuves,"L’observation finale n’est pas le maillon intermédiaire."),
-                     Option(f"{haut(c)} → {b} → {a}",preuves,"La chaîne est présentée à l’envers par rapport au cours.")]
+                     Option(f"{haut(c)} → {b} → {a}",preuves,"La chaîne est présentée à l’envers par rapport au cours."),
+                     Option(f"{haut(b)} → {a} → {c}",preuves,"Le maillon intermédiaire ne précède pas le point de départ."),
+                     Option(f"{haut(a)} → {c}",preuves,"Cette chaîne saute le lien intermédiaire explicité dans le cours.")]
             yield form(make(f"Quelle chaîne représente le mécanisme expliqué entre « {a} » et « {c} » ?",chaines,[chaines[0].texte],preuves,5,rng))
 
 
@@ -346,5 +368,59 @@ def transitions_documentees(passages,rng):
                 Option(f"A : {ns}. B : {nt} puis {nu}.",preuves,rationale),
                 Option(f"A : {ns}. B : {nu} puis {nt}.",preuves,fausses[0].motif),
                 Option(f"A : {nt}. B : {nt} puis {nu}.",preuves,fausses[1].motif),
+                Option(f"A : {ns}. B : {ns}.",preuves,fausses[2].motif),
+                Option(f"A : {nt} puis {nu}. B : {ns}.",preuves,"Ce plan inverse les contraintes : c’est le parcours B qui doit passer par l’état intermédiaire."),
             ]
             yield form(make(f"Quel plan respecte les deux parcours de « {a} » à « {c} » ?",synthese,[synthese[0].texte],preuves,5,rng))
+
+
+def recoupements(passages, rng):
+    """Met en parallèle deux observations explicites, sans conclure au-delà des passages."""
+    from variantes import plans
+
+    relations=list(extraire(passages))[:450]
+    vus=set()
+    for i,a in enumerate(relations):
+        retenus=0
+        for b in relations[i+1:i+13]:
+            if not accord(a,b):
+                continue
+            if not (a.preuve.source==b.preuve.source or mots(a.objet)&mots(b.objet) or
+                    (a.section==b.section and abs(a.rang-b.rang)<=3
+                    and a.preuve.source.startswith("Word · paragraphe ")
+                    and b.preuve.source.startswith("Word · paragraphe "))):
+                continue
+            if (min(len(mots(a.objet)-mots(b.objet)),len(mots(b.objet)-mots(a.objet)))<1
+                or a.rang==b.rang and a.preuve.preuve==b.preuve.preuve):
+                continue
+            if (any(label(r.sujet)==label(a.sujet) and canon(r.objet)==canon(b.objet) for r in relations)
+                or any(label(r.sujet)==label(b.sujet) and canon(r.objet)==canon(a.objet) for r in relations)):
+                continue
+            if re.search(r"\b(?:à la fois|également|notamment|respectivement|comme|tels?)\b",a.objet+" "+b.objet,re.I):
+                continue
+            preuves=(a.preuve,b.preuve)
+            racine="recoupement:"+signature("|".join(sorted((a.preuve.preuve,b.preuve.preuve))))
+            if racine in vus:
+                continue
+            vus.add(racine)
+            contexte=f"Deux observations ont été séparées de leur légende. A : « {a.objet} ». B : « {b.objet} »."
+            exp=f"Le cours relie A à « {a.sujet} » ({a.verbe} {a.objet}) et B à « {b.sujet} » ({b.verbe} {b.objet})."
+            bons=[
+                Option(f"A correspond à « {a.sujet} »",(a.preuve,),f"Le premier passage nomme « {a.sujet} »."),
+                Option(f"B correspond à « {b.sujet} »",(b.preuve,),f"Le second passage nomme « {b.sujet} »."),
+            ]
+            faux=[
+                Option(f"A correspond à « {b.sujet} »",preuves,f"Le cours rattache précisément cette observation à « {a.sujet} »."),
+                Option(f"B correspond à « {a.sujet} »",preuves,f"Le cours rattache précisément cette observation à « {b.sujet} »."),
+                Option("Une seule des deux légendes suffit pour restituer les deux attributions du cours",preuves,"Les deux passages donnent des légendes distinctes."),
+            ]
+            def form(q):
+                return replace(q,contexte=contexte,explication=exp,cle_dossier=racine,competence="Recouper deux passages")
+            q=f"Comment rétablir les légendes « {a.sujet} » et « {b.sujet} » d’après les deux passages ?"
+            yield form(make(q,[],[exp],preuves,3))
+            yield form(make(q,bons+faux,[o.texte for o in bons],preuves,3,rng))
+            synth=plans(bons,faux,preuves,exp)
+            yield form(make(q+" Choisis le bilan complet.",synth,[synth[0].texte],preuves,3,rng))
+            retenus+=1
+            if retenus>=2:
+                break

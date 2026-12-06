@@ -8,6 +8,7 @@ from atelier import correction_options, notions_a_revoir
 from confort import afficher_note, lecture_lot, noter, points, produire
 from dossiers import NIVEAUX_DOSSIER
 from moteur import Passage, lire_word, signature
+from variantes import empreinte_cours, cle_question
 
 st.set_page_config(page_title="Quiz LAS • Atelier de révision", page_icon="📚", layout="wide")
 st.markdown("""
@@ -33,7 +34,7 @@ div[data-testid="stCheckbox"] p,div[data-testid="stRadio"] p{overflow-wrap:anywh
 <strong>Atelier de révision</strong><p>Importe ton cours. Entraîne-toi. Reviens sur ce qui t’a posé problème.</p></div>
 """,unsafe_allow_html=True)
 
-for k,v in {"erreurs":{}, "essai":0,"quiz":[], "rendu":False, "alternance":[], "config":{}, "info_gen":"", "pdf_job":None, "audit":{}, "publication":None}.items():
+for k,v in {"erreurs":{}, "essai":0,"quiz":[], "rendu":False, "alternance":[], "config":{}, "info_gen":"", "pdf_job":None, "audit":{}, "publication":None, "déjà_vues":{}}.items():
     if k not in st.session_state: st.session_state[k]=v
 ss=st.session_state
 
@@ -73,7 +74,7 @@ def afficher_preuves(preuves):
 gen,entra,err=st.tabs(["1 · Préparer","2 · Répondre","3 · Cahier d’erreurs"])
 with gen:
     st.subheader("Importer ton cours")
-    st.caption("Questions et corrigés tirés uniquement de ton cours.")
+    st.caption("Questions et corrigés tirés uniquement de ton cours. À chaque relance, les questions encore inédites dans cette session passent en premier.")
     g,d=st.columns(2)
     pdf=g.file_uploader("PDF",type=["pdf"],help="Pour une meilleure lecture, utilise un PDF dont le texte peut être sélectionné.")
     word=d.file_uploader("Notes Word (.docx)",type=["docx"],help="Le quiz lit le texte, les listes et les tableaux, pas le texte inclus dans des images.")
@@ -143,8 +144,18 @@ with gen:
                 st.rerun()
         else:
             nombre_cible,niv,fmt,typ,comp=job["params"]
+            passages=job["pdf"]+job["suppl"]
+            cle=empreinte_cours(passages)
+            deja=ss["déjà_vues"].pop(cle,{})
             with st.spinner("Préparation des questions à partir de tes extraits…"):
-                qs=produire(job["pdf"]+job["suppl"],nombre_cible,niv,fmt,typ,comp,examen=job["examen"])
+                qs=produire(passages,nombre_cible,niv,fmt,typ,comp,examen=job["examen"],historique=deja)
+            for q in qs:
+                deja[cle_question(q)]=ss.essai+1
+            if len(deja)>2000:
+                deja=dict(sorted(deja.items(),key=lambda x:x[1])[-2000:])
+            ss["déjà_vues"][cle]=deja
+            while len(ss["déjà_vues"])>12:
+                del ss["déjà_vues"][next(iter(ss["déjà_vues"]))]
             manques=job["absentes"]
             message=f"{len(qs)} / {nombre_cible} question(s)."
             if len(qs)<nombre_cible:
@@ -154,7 +165,9 @@ with gen:
                     if not qs:
                         message+=" Aucun énoncé n’a pu être rattaché à un corrigé vérifiable avec ces réglages. Essaie « Questions ouvertes » ou autorise les autres niveaux."
                     else:
-                        message+=" Les autres extraits ne permettent pas de construire une question et un corrigé assez clairs dans ce format."
+                        message+=" Le générateur n’a pas trouvé davantage de questions vérifiables avec ces réglages."
+            if len(qs)<nombre_cible and fmt in ("qcm","mixte"):
+                message+=" Chaque QCM exige cinq propositions justifiables. Le format « Questions ouvertes » peut exploiter d’autres extraits."
             ajouts=sum(q.niveau!=niv for q in qs)
             if ajouts:
                 message+=f" {ajouts} à un autre niveau, indiqué sur la question."

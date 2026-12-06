@@ -67,3 +67,9 @@ Word : les paragraphes, listes, tableaux et encadrés textuels sont lus ; une ca
 En mode examen, le moteur peut inventer une consigne (par exemple comparer un trajet direct et un trajet indirect). Il ne l’accepte que si chaque transition, y compris le trajet marqué direct, est explicitement dans le document. Ce contrôle ne garantit pas la correction de tous les supports ni la fiabilité des faits eux-mêmes.
 
 Les dossiers d’anatomie et de physiologie de l’appareil génital féminin nécessitent la présence des passages justificatifs correspondants. Ils servent à l’étude d’un cours, pas à une décision médicale. L’absence d’un extrait empêchant de justifier un cas doit le retirer du quiz.
+
+### Cinq propositions et relances
+
+- Tous les QCM affichent cinq propositions distinctes. Les propositions incorrectes ont une justification et des passages de référence. Si un QCM ne peut pas réunir ces conditions, il n’est pas affiché ; le mode mixte peut utiliser des questions ouvertes.
+- À chaque relance dans une même session, le moteur privilégie les questions inédites sur les mêmes passages, puis les moins récentes. L’historique est propre à la session de révision et n’est pas enregistré dans un compte.
+- Les rapprochements de deux passages ajoutent des questions sans appeler d’API. Le mode examen ne garde que les questions de niveau 5, sans promesse de quantité pour un document donné.

@@ -4,6 +4,7 @@ import unicodedata
 import re
 from cas_physiologie import REPRO
 from moteur import canon, compact
+from variantes import plans
 
 # Un cas : situation, question, preuves (toutes obligatoires), bonnes conclusions,
 # puis erreurs plausibles avec leur explication. Les ancres sont indépendantes du type de document.
@@ -112,10 +113,49 @@ ARN = [
  [("Enlever à la queue tout rôle dans l’exportation.","Les notes indiquent qu’elle aide cette étape."),("Les placer toutes les deux en 5′ à cause de cette fonction partagée.","Une fonction partagée n’implique pas la même position.")]),
 ]
 
+ERREURS_SUPPLEMENTAIRES = [
+    ("Déduire que certaines cellules ne touchent pas la membrane basale.", "Dans ce cas, toutes les cellules sont décrites en contact avec la membrane basale."),
+    ("Réserver le rôle d’absorption au plateau strié et l’exclure pour la bordure en brosse.", "Les deux organisations de microvillosités sont associées à l’absorption."),
+    ("Appeler cils vibratiles les expansions immobiles sans tenir compte de leur mouvement.", "Le cours distingue des cils à battements coordonnés des stéréocils immobiles."),
+    ("Conclure que la persistance des contacts latéraux suffit à maintenir la fixation basale.", "Le cours distingue les ancrages cellule–cellule de la fixation à la lame basale."),
+    ("Associer la lame réticulaire à une origine épithéliale.", "Le cours associe cette origine à la lame basale, et la lame réticulaire au tissu conjonctif."),
+    ("Retenir le profil muqueux parce que le noyau est arrondi et central.", "Le tableau donne ce noyau pour le profil séreux, contrairement au noyau aplati du profil muqueux."),
+    ("Réserver le nom de glande tubuleuse aux canaux non contournés.", "Tubuleuse décrit ici la portion sécrétrice, pas la trajectoire du canal."),
+    ("Classer la perte d’une couronne de cytoplasme comme mérocrine.", "La mérocrinie désigne ici une libération par exocytose ; la perte de cytoplasme est apocrine."),
+    ("Attendre un canal qui conduirait la sécrétion jusqu’aux cellules distantes.", "Dans cet exemple le produit gagne le sang, puis agit sur des cellules cibles."),
+    ("Classer comme hydrophobe l’hormone décrite par sa liaison au récepteur de surface.", "Le cours associe le profil membranaire décrit au groupe hydrosoluble."),
+    ("Faire de l’exportation la réaction qui produit directement la protéine.", "La protéine est produite lors de la traduction, pas au passage du noyau au cytoplasme."),
+    ("Indiquer une lecture de la matrice de 5′ vers 3′ tout en conservant la synthèse de l’ARN de 5′ vers 3′.", "Le brin matrice est lu dans le sens opposé à celui de la synthèse."),
+    ("Échanger les rôles donnés pour les ARNt et la plupart des ARNr.", "Ces rôles sont associés respectivement à Pol III et à Pol I."),
+    ("Numéroter la base immédiatement en amont de +1 comme 0.", "Le cours indique des positions négatives en amont et aucune position 0."),
+    ("Attribuer l’ouverture de l’ADN à la TBP plutôt qu’à TFIIH.", "Le cours rattache l’ouverture à l’activité hélicase de TFIIH."),
+    ("Décrire le brin codant comme complémentaire de l’ARN produit.", "La complémentarité décrit le brin matrice ; le brin codant ressemble à l’ARN à T/U près."),
+    ("Conclure qu’une coiffe est sans lien avec la protection contre les nucléases.", "La protection de l’extrémité 5′ est l’un des rôles cités."),
+    ("Attribuer la stabilisation à l’ajout de la queue avant la coupure.", "Dans le cours, la queue se met en place après la coupure."),
+    ("Décrire l’épissage comme l’élimination des exons suivie de la soudure des introns.", "Le cours décrit l’inverse : les introns sont éliminés et les exons raccordés."),
+    ("Placer la coiffe à l’extrémité 3′ et la queue poly(A) à l’extrémité 5′.", "Le cours attribue ces deux positions dans l’ordre inverse."),
+    ("Attribuer les deux prélèvements à la médullaire.", "Le prélèvement périphérique riche en follicules correspond au cortex."),
+    ("Situer le stockage des spermatozoïdes dans le pavillon.", "Dans le cours, ce stockage est associé à l’isthme."),
+    ("Attribuer le ralentissement aux contractions et non aux plis.", "Le cours attribue le ralentissement aux plis et la propulsion aux contractions."),
+    ("Distinguer les couches basale et fonctionnelle en les situant toutes deux dans le myomètre.", "Ce sont les deux couches de l’endomètre décrites ici."),
+    ("Associer la glaire peu visqueuse de l’ovulation à un passage défavorable.", "Dans l’exemple, les conditions défavorables sont associées à la glaire plus visqueuse après l’ovulation."),
+    ("Supprimer la reprise de la première division du schéma.", "La LH permet cette reprise avant que la seconde division ne soit arrêtée."),
+    ("Décrire la lutéolyse comme le maintien du corps jaune.", "La lutéolyse correspond à sa régression dans le scénario sans fécondation."),
+    ("Réserver l’indépendance vis-à-vis de FSH et LH à la seule croissance finale.", "Les notes distinguent la croissance basale et une phase finale dépendante de ces hormones."),
+    ("Attribuer les artères spiralées développées à la phase de réparation proliférative décrite.", "Ces artères figurent parmi les caractéristiques de la phase sécrétoire."),
+    ("Faire précéder la chute de progestérone par le détachement de la couche fonctionnelle dans cet enchaînement.", "La chute est indiquée avant la désagrégation de la muqueuse."),
+    ("Traiter « isthme » comme un repère unique sans préciser l’organe.", "Les notes distinguent deux emplacements et deux rôles."),
+    ("Exclure les androgènes des sécrétions données pour les cellules thécales lutéiniques.", "Le cours mentionne les androgènes pour cette catégorie."),
+    ("Faire expulser uniquement le cumulus et laisser l’ovocyte dans le follicule.", "L’expulsion décrite concerne le complexe cumulo-ovocytaire."),
+    ("Faire de la production de glycogène le critère du prélèvement endocervical décrit.", "Le glycogène est associé aux glandes endométriales dans cet exemple."),
+]
+
+
 def cas_sourcables(passages,rng):
     from atelier import Extrait, Option, make, propre
     indexes=[(p,canon(compact(p.texte))) for p in passages]
-    for i, (contexte,enonce,ancres,bonnes,fausses) in enumerate(HISTO+ARN+REPRO):
+    cas=HISTO+ARN+REPRO
+    for i, ((contexte,enonce,ancres,bonnes,fausses),supplement) in enumerate(zip(cas,ERREURS_SUPPLEMENTAIRES,strict=True)):
         retenues=[]
         for ancre in ancres:
             reg=re.compile(ancre)
@@ -148,10 +188,10 @@ def cas_sourcables(passages,rng):
             return replace(q,contexte=contexte,explication=corrigé,cle_dossier=f"cas-sources:{i}",competence="Analyser et justifier")
         yield form(make(enonce,[],[corrigé],preuves,5))
         positifs=[Option(x,preuves,x) for x in bonnes]
-        negatifs=[Option(x,preuves,y) for x,y in fausses]
+        negatifs=[Option(x,preuves,y) for x,y in [*fausses, supplement]]
         yield form(make(enonce,positifs+negatifs,bonnes,preuves,5,rng))
-        synthese=Option(" ".join(bonnes),preuves,corrigé)
-        yield form(make(enonce+" Choisis l’interprétation complète.",[synthese,*negatifs],[synthese.texte],preuves,5,rng))
+        interpretations=plans(positifs,negatifs,preuves,corrigé)
+        yield form(make(enonce+" Choisis l’interprétation complète.",interpretations,[interpretations[0].texte],preuves,5,rng))
 
 def cas_comparaison_tableau(passages,rng):
     """Deux critères simultanés sur un tableau clairement numérique, sans modèle externe."""
@@ -198,7 +238,14 @@ def cas_comparaison_tableau(passages,rng):
                 yield form(make(en,opts,bonnes,[preuve],5,rng))
                 yield form(make(en+" Justifie à partir des valeurs du tableau.",[],[exp],[preuve],5))
                 if len(ok)>1:
-                    choix=[Option(" et ".join(bonnes),(preuve,),exp)]+[Option(" et ".join([bonnes[0],o.texte]),(preuve,),o.motif) for o in opts[len(ok):]]
+                    from itertools import combinations
+                    choix=[Option(" et ".join(bonnes),(preuve,),exp)]
+                    for paire in combinations(opts,2):
+                        noms=[o.texte for o in paire]
+                        if set(noms)==set(bonnes):
+                            continue
+                        raison=" ".join(o.motif for o in paire if o.texte not in bonnes)
+                        choix.append(Option(" et ".join(noms),(preuve,),raison))
                     yield form(make("Quel ensemble contient exactement les lignes qui satisfont les deux critères : "+crit+" ?",choix,[choix[0].texte],[preuve],5,rng))
                 break
             else:
@@ -243,9 +290,10 @@ def cas_conditions(passages,rng):
                     return replace(q,contexte=contexte,explication=exp,cle_dossier="conditions:"+p.source)
                 q="Quelles conclusions les règles du cours permettent-elles de tirer dans les deux cas ?"
                 yield form(make(q,[],[exp],preuve,5))
-                yield form(make(q,[o1,o2,o3,o4],[o1.texte,o2.texte],preuve,5,rng))
-                combined=Option(cas_a+" "+cas_b,preuve,exp)
-                yield form(make(q,[combined,o3,o4],[combined.texte],preuve,5,rng))
+                o5=Option("L’observation A et l’observation B ont la même conséquence.",preuve,"Les deux conséquences rapportées sont distinctes : "+x+" / "+y+".")
+                yield form(make(q,[o1,o2,o3,o4,o5],[o1.texte,o2.texte],preuve,5,rng))
+                plan=plans([o1,o2],[o3,o4,o5],preuve,exp)
+                yield form(make(q+" Choisis le bilan complet.",plan,[plan[0].texte],preuve,5,rng))
                 break
             else:
                 continue

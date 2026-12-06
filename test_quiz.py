@@ -1,3 +1,4 @@
+import re
 import os
 import unittest
 from io import BytesIO
@@ -442,6 +443,25 @@ class Interface(unittest.TestCase):
         self.assertFalse(app.exception)
         return app.session_state["quiz"]
 
+    def test_relance_prefere_questions_inedites_et_cinq_cases(self):
+        from variantes import cle_question
+        app=self.app()
+        app.number_input[0].set_value(3).run()
+        notes=docx_cours(COURS_INEDITS["hydrologie"])
+        passages=lire_word(notes)
+        app.text_area[0].set_value("\n\n".join(p.texte for p in passages if "paragraphes" not in p.source)).run()
+        self.bouton(app,"Générer le quiz").click().run()
+        self.assertFalse(app.exception)
+        a=app.session_state["quiz"]
+        self.assertEqual(len(a),3)
+        self.bouton(app,"Générer le quiz").click().run()
+        self.assertFalse(app.exception)
+        b=app.session_state["quiz"]
+        self.assertEqual(len(b),3)
+        self.assertFalse({cle_question(q) for q in a}&{cle_question(q) for q in b})
+        self.assertEqual(len([c for c in app.checkbox if re.match(r"^[A-E]\. ",c.label)]),15)
+        self.assertTrue(all(len(q.options)==5 and len(set(q.choix))==5 and noter(q.reponses,q).point==1 for q in a+b))
+
     def test_app_import_d_un_word_hors_banque_et_corrige(self):
         from streamlit.delta_generator import DeltaGenerator
         class Fichier(BytesIO):
@@ -559,7 +579,7 @@ class Qualite(unittest.TestCase):
         notes=[Passage("Action de deux produits\nContact : le parasite meurt en touchant le produit.\nSystémique : le parasite doit piquer et ingérer le sang.", "p. 5")]
         for f in ("qcm","ouverte","mixte"):
             q=produire(notes,6,3,f,"tous",True,4)[0]
-            self.assertIn("ingérer du sang",q.texte)
+            self.assertIn("ingérer du sang",q.texte + q.explication)
             self.assertIn("Action systémique",q.reponses[0])
             self.assertIn("en touchant",q.explication)
             self.assertEqual(q.source,"p. 5")
@@ -567,15 +587,16 @@ class Qualite(unittest.TestCase):
                 self.assertEqual(noter(("Une action systémique.",),q).point,1)
                 self.assertIsNone(noter(("Ce n’est pas une action systémique.",),q).point)
             else:
-                self.assertEqual(set(q.choix),{"Action systémique","Action par contact"})
-                self.assertEqual(noter(("Action par contact",),q).point,0)
+                self.assertEqual(len(set(q.choix)),5)
+                faux=next(o for o in q.choix if o not in q.reponses)
+                self.assertEqual(noter((faux,),q).point,0)
                 self.assertEqual(noter(q.reponses,q).point,1)
 
     def test_qcm_multireponses_options_de_la_meme_question(self):
         qs=produire([Passage(M,"Source")],6,4,"qcm","multiple",False,3)
         self.assertTrue(qs)
         for q in qs:
-            self.assertEqual(len(q.choix),4)
+            self.assertEqual(len(q.choix),5)
             self.assertEqual(len(q.reponses),2)
             self.assertNotIn("deux",q.texte)
             self.assertEqual(noter(q.reponses,q).point,1)

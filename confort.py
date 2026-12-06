@@ -50,10 +50,10 @@ def lecture_lot(data,debut,fin,ocr,details=False):
                 manquantes[i]="ocr_erreur" if ocr else "illisible"
     return captures,manquantes if details else list(manquantes),dernier+1
 
-def produire(passages,nombre,niveau,mode,choix,completer=True,seed=None,examen=False):
+def produire(passages,nombre,niveau,mode,choix,completer=True,seed=None,examen=False,historique=None):
     if examen:
         niveau,completer=5,False
-    return selection(passages,nombre,niveau,mode,choix,completer,Random(seed))
+    return selection(passages,nombre,niveau,mode,choix,completer,Random(seed),historique)
 
 def noter(answers,q):
     if q.ouverte and answers:

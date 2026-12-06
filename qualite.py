@@ -8,9 +8,10 @@ from atelier import Extrait, Option, extraire_cas, lire_faits, make, propre
 from diapositives import listes, libelle
 from examen import Correction, exact
 from dossiers import questions_dossiers, questions_strategie
-from ancrage import questions_ancres, chaines_causales, transitions_documentees
+from ancrage import questions_ancres, chaines_causales, transitions_documentees, recoupements
 from sources_cas import cas_sourcables, cas_comparaison_tableau, cas_conditions
 from moteur import canon, compact, unique
+from variantes import cle_question, plans
 
 # Une entrée avec deux-points n'est pas forcément une définition.
 FORME_DEFINITION = re.compile(
@@ -76,6 +77,10 @@ def nommer(notion, autre, description, autre_desc, p, par, rng):
         Option(f"{autre} : {autre_desc}",(par,),f"Le cours associe bien « {autre} » à ce critère."),
         Option(f"{notion} : {autre_desc}",(p,par),f"Ce critère caractérise « {autre} ». Pour « {notion} », retiens : {description}."),
         Option(f"{autre} : {description}",(par,p),f"Ce critère caractérise « {notion} ». Pour « {autre} », retiens : {autre_desc}.")]
+    syntheses=plans(opts[:2],opts[2:],[p,par],correct)
+    yield evaluer(make(f"Quel bilan distingue correctement « {notion} » de « {autre} » ?",syntheses,[syntheses[0].texte],[p,par],3,rng),correct)
+    opts.append(Option(f"{notion} et {autre} : ces deux situations ont le même critère distinctif.",(p,par),
+                       f"Le cours donne deux critères distincts : {description} / {autre_desc}."))
     yield evaluer(make(f"Quelles associations distinguent correctement « {notion} » de « {autre} » ?",opts,[o.texte for o in opts[:2]],[p,par],4,rng),correct)
 
 CONTACT=re.compile(r"^\W*(?:action\s+)?(?:par\s+)?contact\s*:\s*(.+)$",re.I)
@@ -187,6 +192,23 @@ def comparaisons_documentees(passages,rng):
                 yield evaluer(make(q,[],[f"Sélection sur {nom}"],[p],3),rationale,(f"Sélection sur {nom}",nom))
                 opts=[Option(f"Sélection sur {n}",(x,),f"Cette stratégie s’appuie sur {c}.") for n,c,x in [cible,*others]]
                 yield evaluer(make(q,opts,[opts[0].texte],[p],3,rng),rationale)
+            if len(options)>=3:
+                (n1,c1,p1),(n2,c2,p2),(n3,_,p3)=options[:3]
+                preuves=(p1,p2,p3)
+                exp=f"Le profil A utilise {c1} : sélection sur {n1}. Le profil B utilise {c2} : sélection sur {n2}."
+                a,b=Option(f"A : sélection sur {n1}",(p1,),exp),Option(f"B : sélection sur {n2}",(p2,),exp)
+                faux=[
+                    Option(f"A : sélection sur {n2}",preuves,f"Ce critère appartient au profil B : {c2}."),
+                    Option(f"B : sélection sur {n1}",preuves,f"Ce critère appartient au profil A : {c1}."),
+                    Option(f"A : sélection sur {n3}",preuves,f"A utilise {c1}, pas la troisième stratégie."),
+                ]
+                contexte=f"Deux élevages choisissent des critères différents. Le profil A utilise {c1}. Le profil B utilise {c2}."
+                def form(fiche):
+                    return replace(evaluer(fiche,exp),contexte=contexte,cle_dossier="comparaison-strategies:"+str(g.source))
+                yield form(make("Quelles attributions restituent les stratégies dans les deux profils ?",[a,b,*faux],[a.texte,b.texte],preuves,3,rng))
+                solutions=plans([a,b],faux,preuves,exp)
+                yield form(make("Quel bilan identifie correctement les stratégies des deux profils ?",solutions,[solutions[0].texte],preuves,3,rng))
+
 
 def categorie(s):
     s=canon(s)
@@ -238,17 +260,35 @@ def cas(passages):
         q=make(situation,[],[reponse],preuves,3)
         yield evaluer(q,"Le document donne explicitement cette réponse pour ce cas. Il n’en fournit pas nécessairement la justification.", (reponse,))
 
-def selection(passages,nombre,niveau,mode,choix,completer,rng):
-    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
+def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
+    historique=historique or {}
+    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(recoupements(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
     def accepte(q):
         if not completer and q.niveau!=niveau:
             return False
         if q.ouverte:
             return mode in ("ouverte","mixte")
-        return mode in ("qcm","mixte") and (choix=="tous" or (choix=="unique")== (len(q.reponses)==1))
-    candidats=[q for q in candidats if accepte(q)]
+        return (mode in ("qcm","mixte") and (choix=="tous" or (choix=="unique")== (len(q.reponses)==1))
+                and len({canon(compact(o.texte)) for o in q.options}) >= 5
+                and all(o.preuves and o.motif for o in q.options)
+                and 0 < len(set(q.reponses)) < 5
+                and len({canon(compact(r)) for r in q.reponses})==len(q.reponses)
+                and set(q.reponses) <= set(q.choix)
+                and all(o.texte in q.reponses or canon(compact(o.texte)) not in
+                        {canon(compact(r)) for r in q.reponses} for o in q.options))
+    def cinq(q):
+        if q.ouverte:
+            return q
+        options=unique(q.options,lambda o:canon(compact(o.texte)))
+        assert all(any(o.texte==r for o in options) for r in q.reponses)
+        bonnes=[o for o in options if o.texte in q.reponses]
+        mauvaises=[o for o in options if o.texte not in q.reponses]
+        retenues=bonnes+mauvaises[:5-len(bonnes)]
+        rng.shuffle(retenues)
+        return replace(q,options=tuple(retenues),choix=tuple(o.texte for o in retenues))
+    candidats=[cinq(q) for q in candidats if accepte(q)]
     rng.shuffle(candidats)
-    candidats.sort(key=lambda q:(abs(niveau-q.niveau),not bool(q.contexte),q.niveau<niveau))
+    candidats.sort(key=lambda q:(historique.get(cle_question(q),0),abs(niveau-q.niveau),not bool(q.contexte),q.niveau<niveau))
     ouverts=[q for q in candidats if q.ouverte]
     fermes=[q for q in candidats if not q.ouverte]
     result=[]; vus=set(); formes=set(); dossiers=set()
@@ -257,11 +297,19 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng):
             pools=(fermes,ouverts) if len(result)%2==0 else (ouverts,fermes)
         else:
             pools=(ouverts,) if mode=="ouverte" else (fermes,)
+        def prochaine(pool):
+            for q in pool:
+                key=tuple(sorted({(p.source,canon(p.preuve)) for p in q.preuves}))
+                if key not in vus and canon(q.texte) not in formes and (not q.cle_dossier or q.cle_dossier not in dossiers):
+                    return historique.get(cle_question(q),0)
+            return float("inf")
+        if historique and mode=="mixte":
+            pools=sorted(pools,key=prochaine)
         ajout=False
         for pool in pools:
             while pool:
                 q=pool.pop(0)
-                key=tuple(sorted((p.source,canon(p.preuve)) for p in q.preuves))
+                key=tuple(sorted({(p.source,canon(p.preuve)) for p in q.preuves}))
                 forme=canon(q.texte)
                 if key not in vus and forme not in formes and (not q.cle_dossier or q.cle_dossier not in dossiers):
                     result.append(q);vus.add(key);formes.add(forme);ajout=True

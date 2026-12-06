@@ -61,3 +61,31 @@ REPRO = [
  [("Maintenir une hausse de progestérone juste avant les règles dans ce scénario.", "Le cours associe la dégénérescence du corps jaune à une chute de progestérone."),
   ("Remplacer le détachement de la couche fonctionnelle par celui du myomètre.", "La couche qui se détache est celle de la muqueuse décrite à la phase menstruelle.")]),
 ]
+
+# Deux passages concordants sont nécessaires pour chaque nouvelle situation.
+REPRO += [
+("Deux légendes d’un schéma indiquent « isthme ». L’une est fléchée entre le corps et le col ; l’autre sur un segment de la trompe.",
+ "Quelles attributions lèvent l’ambiguïté sans confondre les rôles des deux repères ?",
+ [r"isthme.{0,125}tubaire.{0,100}stock le spz",r"uterin.{0,60}entre le corps et le col de l.uterus.{0,25}jonctions?"],
+ ["Le repère entre corps et col correspond à l’isthme utérin, une zone de jonction.","L’isthme tubaire correspond au segment de la trompe associé au stockage des spermatozoïdes dans les notes."],
+ [("Faire du repère entre corps et col le lieu de stockage désigné par isthme tubaire.","Le rôle de stockage est rattaché à l’isthme de la trompe."),
+  ("Déplacer le repère de la jonction corps-col dans la trompe.","Le cours décrit cette jonction dans l’utérus.")]),
+("Un compte rendu confond les deux catégories de cellules issues de la lutéinisation en supposant qu’elles ont exactement les mêmes sécrétions.",
+ "Quelles observations font la différence tout en identifiant le point commun ?",
+ [r"cellule[s]? folliculaire[s]? luteiniques.{0,12}stradiol.{0,10}progesterone",r"cellule[s]? thecales luteiniques.{0,12}androgenes.{0,15}progesterone"],
+ ["Les cellules folliculaires lutéiniques sont associées à l’œstradiol et à la progestérone.","Les cellules thécales lutéiniques sont associées aux androgènes et à la progestérone."],
+ [("Échanger les sécrétions distinctives des deux catégories.","Le cours associe l’œstradiol aux folliculaires et les androgènes aux thécales."),
+  ("Ne retenir la progestérone que pour les thécales.","Le cours mentionne la progestérone pour les deux types.")]),
+("Sur un modèle de l’ovulation, un étudiant dessine un ovocyte seul traversant deux parois restées intactes.",
+ "Quelles corrections rendent le modèle compatible avec les observations du cours ?",
+ [r"rupture des paroi folliculaire et ovarienne.{0,70}complexe cumulo.ovocytaire",r"cumulus oophorus.{0,120}entourant l.ovocyte.{0,140}expulse avec ovocyte"],
+ ["Le cours décrit une rupture des parois folliculaire et ovarienne lors de l’ovulation.","L’élément expulsé comprend l’ovocyte entouré des cellules du cumulus."],
+ [("Garder la paroi ovarienne intacte et ne rompre que la paroi folliculaire.","Le cours cite la rupture des deux parois."),
+  ("Laisser le cumulus dans le follicule et représenter l’ovocyte expulsé seul.","Le cours indique que le cumulus est expulsé avec l’ovocyte.")]),
+("Deux prélèvements montrent des glandes tubuleuses, mais leurs produits diffèrent : l’un est associé à la glaire cervicale, l’autre au glycogène.",
+ "Comment identifier chaque prélèvement à partir de ces observations ?",
+ [r"glandes endocervicales tubuleuses.{0,100}produisant la glaire cervicale",r"endom[eè]tre.{0,350}glandes tubuleuses.{0,60}glycogene"],
+ ["Les glandes qui produisent la glaire sont celles de l’endocol.","Les glandes tubuleuses associées au glycogène ici appartiennent à l’endomètre."],
+ [("Attribuer la glaire aux glandes de l’endomètre.","La glaire est liée aux glandes endocervicales dans le cours."),
+  ("Identifier les deux prélèvements comme endocervicaux sur leur seule forme tubuleuse.","La forme est partagée ; le produit de chaque glande départage les prélèvements.")]),
+]

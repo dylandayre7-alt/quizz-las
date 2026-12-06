@@ -75,6 +75,8 @@ def questions_dossiers(passages,rng):
             Option(f"{b} (sans unité)",(p,),repere),
             Option(f"{a} jours",(p,),"C’est l’écart observé, pas un coefficient d’héritabilité."),
             Option(f"–{a} jours",(p,),"C’est l’écart observé exprimé avec un signe, pas un coefficient."),
+            Option(f"{v} jour(s) d’écart expliqué",(p,),"Cette valeur est le résultat du calcul, pas le coefficient."),
+            Option(f"{b} jours",(p,),"L’héritabilité n’est pas exprimée en jours."),
         ]
         yield formuler(make(question,labels,[labels[0].texte],[p],1,rng),repere,"Lecture des données",racine)
         yield formuler(make(question,[],[b],[p],1),repere,"Lecture des données",racine)
@@ -89,7 +91,9 @@ def questions_dossiers(passages,rng):
             "C’est l’écart observé total, avant de calculer sa part additive." if x==d.ecart else
             "C’est la part qui reste après avoir retranché la contribution additive estimée." if x==d.ecart-d.part else
             "Ce résultat décale la virgule : reprends le produit de l’écart par l’héritabilité.")) for x in valeurs]
-        if len(opts)>=3:
+        if -d.part not in valeurs:
+            opts.append(Option(quantite(-d.part),(p,),"L’énoncé demande la grandeur de la part de l’écart, pas un écart signé."))
+        if len(opts)>=5:
             yield formuler(make(q,opts,[bonnes],[p],3,rng),just,"Application numérique",racine)
 
         # Expliquer une erreur est un autre travail que recalculer la réponse.
@@ -109,6 +113,8 @@ def questions_dossiers(passages,rng):
                 Option(r4,p2,haut),
                 Option("Toute la part qui reste correspond à l’alimentation.",p2,"Le calcul fournit une estimation de la part additive, pas la cause du reste."),
                 Option("La part restante correspond nécessairement à de la dominance.",p2,"Le document ne répartit pas les causes possibles de la part restante."),
+                Option("La part restante indique à elle seule quel facteur non génétique a agi.",p2,"Le calcul ne permet pas d’identifier la cause du résidu."),
+                Option("L’écart total et sa composante additive désignent la même quantité dans cet exemple.",p2,"Le cours distingue l’écart mesuré et la part additive estimée."),
             ]
             yield formuler(make("Quelle critique est la mieux justifiée lorsqu’un étudiant attribue à l’alimentation toute la part non expliquée ?",opts4,[r4],p2,4,rng),haut,"Interprétation d’une limite",racine)
             r5=f"Vêlage : {bonnes}. Taille : {fr(t.part)} cm. La part résiduelle ne peut pas être attribuée à une cause précise à partir de ces données."
@@ -128,6 +134,7 @@ def questions_dossiers(passages,rng):
                 Option("Prendre les écarts observés comme les parts additives, puis attribuer la différence à l’environnement.",p2,"L’écart observé n’est pas la part additive."),
                 Option("Utiliser le taux d’héritabilité du premier exemple pour les deux écarts.",p2,"Les exemples indiquent des coefficients différents, propres à chaque caractère dans son cas."),
                 Option("Convertir chaque héritabilité en pourcentage, puis l’interpréter directement comme un écart.",p2,"Un pourcentage peut multiplier une mesure mais n’est pas une mesure en jours ni en centimètres."),
+                Option("Multiplier chaque écart par son héritabilité, puis exprimer la part du vêlage en centimètres et celle de la taille en jours.",p2,"Chaque part additive conserve l’unité de son propre écart initial."),
             ]
             yield replace(formuler(make("Quelle démarche permet de comparer correctement les deux exemples sans surinterpréter les résultats ?",uniques,[uniques[0].texte],p2,5,rng),haut,"Choix d’une démarche",racine),contexte=c+taille)
             break
@@ -199,6 +206,7 @@ def questions_strategie(passages,rng):
         Option("Recueillir des phénotypes fiables chez les descendants pour l’évaluation ultérieure.",(base,precision),"Le caractère non observable chez le mâle peut être étudié via ses descendants et la précision dépend notamment des phénotypes."),
         Option("Supprimer le recueil de phénotypes, puisque la présence d’ADN garantit la précision.",(adn,precision),"Le cours ne dit pas cela : il cite la qualité des phénotypes et le volume de données."),
         Option("Attendre les performances des descendants avant toute présélection pour respecter l’objectif de décision à la naissance.",(base,adn),"Le calendrier d’un test de descendance ne correspond pas à une présélection dès la naissance."),
+        Option("Déclarer que la qualité des mesures prises chez les descendants ne peut pas influencer l’évaluation.",(precision,),"La qualité des phénotypes fait partie des éléments dont dépend la précision."),
     ]
     yield habille(make("Quelles décisions répondent aux deux objectifs sans accepter l’affirmation du collègue ?",opts,[o.texte for o in opts[:2]],p3,5,rng),contexte,"plan-deux-etapes",exp)
     yield habille(make("Propose un plan en deux étapes. Explique pourquoi tu ne peux pas garantir la précision à partir de l’ADN seul.",[],[exp],p3,5),contexte,"plan-deux-etapes",exp)
@@ -207,6 +215,7 @@ def questions_strategie(passages,rng):
         ("Attendre le test sur descendance puis prendre la première décision à la naissance.","Le test sur descendance est tardif."),
         ("Présélectionner par l’ADN et abandonner le recueil des phénotypes.","La qualité des phénotypes et le volume de données influencent la précision."),
         ("Présélectionner par une mesure de lactation chez le taureau puis confirmer par l’ADN.","Le cours présente justement un caractère non observable chez le taureau."),
+        ("Présélectionner par l’ADN, puis écarter les mesures des descendants au motif qu’elles ne jouent aucun rôle dans la précision.","Le cours rattache la précision à la qualité des phénotypes."),
     )
     opts=[Option(texte,p3,motif) for texte,motif in plans]
     yield habille(make("Quel plan répond le mieux aux deux objectifs du centre ?",opts,[opts[0].texte],p3,5,rng),contexte,"plan-deux-etapes",exp)
