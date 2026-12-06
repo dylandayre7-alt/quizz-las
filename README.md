@@ -18,3 +18,9 @@ Installe Tesseract avec les langues française et anglaise uniquement si tu veux
 ```sh
 python -m unittest -v
 ```
+
+## Mode examen médecine / vétérinaire
+
+Les indices et le nombre de bonnes réponses ne sont pas affichés. L’examen utilise des associations à plusieurs réponses, des comparaisons entre deux notions et les cas explicitement corrigés dans le document. Pour les notes, on peut écrire `Cas : énoncé → réponse` sur une ligne ou mettre `Réponse : terme` sur la ligne suivante. Le nombre demandé est un maximum : les exercices simples ne servent pas à remplir une épreuve si les extraits ne s’y prêtent pas. La démo utilise des exemples pédagogiques intégrés, pas des annales officielles.
+
+La note automatique couvre les choix cochés et les réponses ouvertes qui correspondent au modèle, y compris quelques synonymes reconnus. Pour les formulations différentes, l’application met en évidence des notions repérées, des éléments non détectés et des contradictions possibles (négation, sens opposé, chiffre ou unité). Elle affiche toujours le passage source et laisse les réponses incertaines hors note. Sans modèle de langue, elle ne valide pas toutes les paraphrases ni la justesse médicale d’une réponse.
