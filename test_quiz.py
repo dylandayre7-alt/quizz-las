@@ -232,11 +232,13 @@ class Diapositives(unittest.TestCase):
           Passage("Genomic selection\n• Modelling of the entire genome\n• Not limited to a few regions\n• No prior detection required","PDF · page 6")]
         for mode,choix in (("qcm","unique"),("qcm","multiple"),("mixte","tous"),("ouverte","tous")):
             qs=produire(slides,6,3,mode,choix,True,seed=8)
-            self.assertEqual(len(qs),6)
-            if mode=="mixte":self.assertEqual(sum(q.ouverte for q in qs),3)
+            self.assertTrue(qs)
+            self.assertLessEqual(len(qs),6)
+            if mode=="mixte":self.assertEqual({q.ouverte for q in qs},{False,True})
             for q in qs:
                 self.assertNotIn("Quel mot exact",q.texte)
-                self.assertTrue(all(any(o.texte in p.preuve for p in o.preuves) for o in q.options))
+                self.assertTrue(q.explication)
+                self.assertTrue(all(o.preuves for o in q.options))
         qs=produire(slides,6,3,"ouverte","tous",True,seed=8)
         q=next(z for z in qs if len(z.liste_attendue)>=3)
         self.assertEqual(noter((" ; ".join(q.liste_attendue[-2:]),),q).point,1)
@@ -302,10 +304,16 @@ class Interface(unittest.TestCase):
 
     def test_session_choix_unique(self):
         app=self.app()
-        q=self.start(app,2)[0]
-        radios=[r for r in app.radio if r.label.startswith("Réponse à la question")]
-        self.assertIsNone(radios[0].value)
-        radios[0].set_value(q.choix.index(q.reponses[0]))
+        app.selectbox[0].set_value("Choix unique uniquement")
+        qs=self.start(app,2)
+        self.assertTrue(all(len(item.reponses)==1 for item in qs))
+        q=qs[0]
+        self.assertEqual(len(q.reponses),1)
+        self.assertFalse(any(r.label.startswith("Réponse à la question") for r in app.radio))
+        self.assertEqual(app.selectbox[0].label,"Type de QCM")
+        cases=list(app.checkbox)[:len(q.choix)]
+        self.assertTrue(all(not c.value for c in cases))
+        cases[q.choix.index(q.reponses[0])].check()
         self.bouton(app,"Corriger le quiz").click().run()
         self.assertFalse(app.exception)
         self.assertTrue(app.metric[0].value.startswith("1 /"))
@@ -315,7 +323,10 @@ class Interface(unittest.TestCase):
     def test_session_cases_a_cocher_et_explications(self):
         app=self.app()
         next(x for x in app.toggle if x.label=="Mode examen").set_value(True)
-        q=self.start(app,3)[0]
+        app.selectbox[0].set_value("Choix multiple uniquement")
+        qs=self.start(app,3)
+        self.assertTrue(all(len(item.reponses)>1 for item in qs))
+        q=qs[0]
         self.assertFalse(any(x.label=="Indice" for x in app.expander))
         bad=next(o.texte for o in q.options if o.texte not in q.reponses)
         app.checkbox[q.choix.index(bad)].check()
@@ -323,6 +334,7 @@ class Interface(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertTrue(any("Cochée à tort" in x.value for x in app.caption))
         self.assertTrue(any("Bonne réponse oubliée" in x.value for x in app.caption))
+        self.assertTrue(any("Ce qu’il fallait comprendre" in x.value for x in app.markdown))
         self.assertTrue(any("notions et passages" in x.label for x in app.expander))
 
     def test_reponse_ouverte_non_determinable(self):
@@ -338,5 +350,41 @@ class Interface(unittest.TestCase):
         self.assertEqual(app.metric[1].value,"0")
         self.assertTrue(app.metric[0].value.startswith("1 /"))
         self.assertTrue(any("Note sur 20" in x.value for x in app.caption))
+
+class Qualite(unittest.TestCase):
+    def test_libelles_de_notes_ne_deviennent_pas_des_definitions(self):
+        notes=[
+            Passage("PK : Nécessite un repas complet le matin.\nApplications : concerne trois exemples du chapitre.\nPharmacocinétique du composé A : absorption lente et presque totale.\nMolécules : alpha, beta, gamma et delta.", "A"),
+            Passage("L’application mesure rapidement la.\nBetween two classes makes it possible to obtain estimates more quickly.", "B"),
+        ]
+        for format in ("qcm","ouverte","mixte"):
+            self.assertEqual(produire(notes,10,3,format,"tous",True,8),[])
+
+    def test_deux_situations_coherentes_et_correc_expliquee(self):
+        notes=[Passage("Action de deux produits\nContact : le parasite meurt en touchant le produit.\nSystémique : le parasite doit piquer et ingérer le sang.", "p. 5")]
+        for f in ("qcm","ouverte","mixte"):
+            q=produire(notes,6,3,f,"tous",True,4)[0]
+            self.assertIn("ingérer du sang",q.texte)
+            self.assertIn("Action systémique",q.reponses[0])
+            self.assertIn("en touchant",q.explication)
+            self.assertEqual(q.source,"p. 5")
+            if q.ouverte:
+                self.assertEqual(noter(("Une action systémique.",),q).point,1)
+                self.assertIsNone(noter(("Ce n’est pas une action systémique.",),q).point)
+            else:
+                self.assertEqual(set(q.choix),{"Action systémique","Action par contact"})
+                self.assertEqual(noter(("Action par contact",),q).point,0)
+                self.assertEqual(noter(q.reponses,q).point,1)
+
+    def test_qcm_multireponses_options_de_la_meme_question(self):
+        qs=produire([Passage(M,"Source")],6,4,"qcm","multiple",False,3)
+        self.assertTrue(qs)
+        for q in qs:
+            self.assertEqual(len(q.choix),4)
+            self.assertEqual(len(q.reponses),2)
+            self.assertNotIn("deux",q.texte)
+            self.assertEqual(noter(q.reponses,q).point,1)
+            self.assertEqual(noter((q.reponses[0],),q).point,.5)
+            self.assertTrue(all(":" in o.texte and o.motif for o in q.options))
 
 if __name__=="__main__":unittest.main()

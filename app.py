@@ -43,12 +43,11 @@ with st.sidebar:
     mode={"QCM":"qcm","Questions ouvertes":"ouverte","Mixte":"mixte"}[format_name]
     choix="tous"
     if mode!="ouverte":
-        libelle=st.selectbox("Type de QCM",["Choix unique ou multiple","Choix unique uniquement","Choix multiple uniquement"])
-        choix=["Choix unique ou multiple","Choix unique uniquement","Choix multiple uniquement"].index(libelle)
-        choix=("tous","unique","multiple")[choix]
+        formats={"Choix unique ou multiple":"tous", "Choix unique uniquement":"unique", "Choix multiple uniquement":"multiple"}
+        choix=formats[st.selectbox("Type de QCM",list(formats))]
     nombre=st.number_input("Nombre de questions",min_value=1,max_value=40,value=10,step=1)
     completer=st.checkbox("Compléter avec d’autres niveaux si nécessaire",value=True)
-    examen=st.toggle("Mode examen",help="Masque les indices jusqu’au corrigé, à n’importe quel niveau.")
+    examen=st.toggle("Mode examen",help="Masque les indices des réponses ouvertes jusqu’au corrigé.")
     ocr=st.toggle("Lire les pages scannées (OCR)",value=True)
     st.caption("Sans clé API. En ligne, les fichiers transitent par l’hébergement Streamlit.")
 
@@ -141,7 +140,7 @@ with gen:
             manques=job["absentes"]
             message=f"{len(qs)} / {nombre_cible} question(s)."
             if len(qs)<nombre_cible:
-                message+=" Le cours ne permet pas de compléter ce format sans répéter ou inventer."
+                message+=" Les autres extraits ne permettent pas de construire une question et un corrigé assez clairs dans ce format."
             ajouts=sum(q.niveau!=niv for q in qs)
             if ajouts:
                 message+=f" {ajouts} à un autre niveau, indiqué sur la question."
@@ -174,22 +173,17 @@ with entra:
             picks=[]
             for i,q in enumerate(ss.quiz,1):
                 with st.container(border=True):
-                    type_q="Question ouverte" if q.ouverte else ("Choix unique" if len(q.reponses)==1 else "Choix multiple")
+                    type_q="Question ouverte" if q.ouverte else "QCM"
                     st.markdown(f"**Question {i:02d}** · {type_q} · {q.niveau}/5")
                     st.text(q.texte)
                     if q.ouverte:
                         libre=st.text_area(f"Ta réponse à la question {i}",key=f"s{ss.essai}_{i}",disabled=ss.rendu,max_chars=1500,height=80)
                         picks.append((libre.strip(),) if libre.strip() else ())
-                    elif len(q.reponses)==1:
-                        val=st.radio(f"Réponse à la question {i}",list(range(len(q.choix))),index=None,
-                            format_func=lambda j,q=q:f"{chr(65+j)}. {q.choix[j]}",
-                            key=f"r_{ss.essai}_{i}",disabled=ss.rendu,label_visibility="collapsed")
-                        picks.append((q.choix[val],) if val is not None else ())
                     else:
                         st.caption("Coche toutes les propositions que tu juges exactes.")
                         picks.append(tuple(o for j,o in enumerate(q.choix) if st.checkbox(
                             f"{chr(65+j)}. {o}",key=f"c_{ss.essai}_{i}_{j}",disabled=ss.rendu)))
-                    if not(ss.config["examen"] or ss.rendu):
+                    if q.ouverte and not(ss.config["examen"] or ss.rendu):
                         with st.expander("Indice"):st.write(q.indice)
             submit=st.form_submit_button("Corriger le quiz",type="primary",disabled=ss.rendu)
         if submit and not ss.rendu:
@@ -247,6 +241,9 @@ with entra:
                             st.text(o.texte)
                             st.text(o.motif)
                             afficher_preuves(o.preuves)
+                    if q.explication:
+                        st.markdown("**Ce qu’il fallait comprendre**")
+                        st.text(q.explication)
                     st.markdown("**Extrait(s) du cours pour cette question**")
                     afficher_preuves(q.preuves)
                     if r.point is None:

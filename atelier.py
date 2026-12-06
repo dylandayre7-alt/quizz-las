@@ -33,6 +33,8 @@ class Fiche(Question):
     preuves: tuple[Extrait,...] = ()
     options: tuple[Option,...] = ()
     liste_attendue: tuple[str,...] = ()
+    explication: str = ""
+    equivalents: tuple[str,...] = ()
 
 @dataclass(frozen=True)
 class Fait:
