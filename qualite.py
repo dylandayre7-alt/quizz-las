@@ -12,6 +12,7 @@ from ancrage import questions_ancres, chaines_causales, transitions_documentees,
 from sources_cas import cas_sourcables, cas_comparaison_tableau, cas_conditions
 from moteur import canon, compact, unique
 from variantes import cle_question, plans
+from notes_word import questions_word, questions_ratios
 
 # Une entrée avec deux-points n'est pas forcément une définition.
 FORME_DEFINITION = re.compile(
@@ -262,7 +263,7 @@ def cas(passages):
 
 def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
     historique=historique or {}
-    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(recoupements(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
+    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(recoupements(passages,rng))+list(questions_word(passages,rng))+list(questions_ratios(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
     def accepte(q):
         if not completer and q.niveau!=niveau:
             return False
@@ -300,7 +301,7 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
         def prochaine(pool):
             for q in pool:
                 key=tuple(sorted({(p.source,canon(p.preuve)) for p in q.preuves}))
-                if key not in vus and canon(q.texte) not in formes and (not q.cle_dossier or q.cle_dossier not in dossiers):
+                if key not in vus and (canon(q.texte),canon(q.contexte)) not in formes and (not q.cle_dossier or q.cle_dossier not in dossiers):
                     return historique.get(cle_question(q),0)
             return float("inf")
         if historique and mode=="mixte":
@@ -310,7 +311,7 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
             while pool:
                 q=pool.pop(0)
                 key=tuple(sorted({(p.source,canon(p.preuve)) for p in q.preuves}))
-                forme=canon(q.texte)
+                forme=(canon(q.texte),canon(q.contexte))
                 if key not in vus and forme not in formes and (not q.cle_dossier or q.cle_dossier not in dossiers):
                     result.append(q);vus.add(key);formes.add(forme);ajout=True
                     if q.cle_dossier:dossiers.add(q.cle_dossier)

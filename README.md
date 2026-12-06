@@ -73,3 +73,7 @@ Les dossiers d’anatomie et de physiologie de l’appareil génital féminin n�
 - Tous les QCM affichent cinq propositions distinctes. Les propositions incorrectes ont une justification et des passages de référence. Si un QCM ne peut pas réunir ces conditions, il n’est pas affiché ; le mode mixte peut utiliser des questions ouvertes.
 - À chaque relance dans une même session, le moteur privilégie les questions inédites sur les mêmes passages, puis les moins récentes. L’historique est propre à la session de révision et n’est pas enregistré dans un compte.
 - Les rapprochements de deux passages ajoutent des questions sans appeler d’API. Le mode examen ne garde que les questions de niveau 5, sans promesse de quantité pour un document donné.
+
+### Notes Word abrégées
+
+Le générateur reconnaît les fiches courtes (« notion : description », « notion = description », flèches) et certaines formules sur deux paragraphes. Il sélectionne des notions voisines pour proposer cinq choix dont chaque corrigé renvoie aux notes. Les titres isolés et les descriptions ambiguës ne servent pas à remplir le quiz. Les images seules et les formules sans texte exploitable restent des limites ; le niveau 5 exige toujours un raisonnement démontrable.

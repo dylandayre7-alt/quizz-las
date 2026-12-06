@@ -163,7 +163,9 @@ with gen:
                     message+=" Le mode examen ne garde que les questions de niveau 5 que le cours permet de justifier. Aucun remplacement par un niveau inférieur."
                 else:
                     if not qs:
-                        message+=" Aucun énoncé n’a pu être rattaché à un corrigé vérifiable avec ces réglages. Essaie « Questions ouvertes » ou autorise les autres niveaux."
+                        message+=" Aucune question n’a passé les contrôles avec ce format et ce niveau."
+                        if not comp:
+                            message+=" En entraînement, tu peux autoriser les autres niveaux."
                     else:
                         message+=" Le générateur n’a pas trouvé davantage de questions vérifiables avec ces réglages."
             if len(qs)<nombre_cible and fmt in ("qcm","mixte"):

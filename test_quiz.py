@@ -603,4 +603,57 @@ class Qualite(unittest.TestCase):
             self.assertEqual(noter((q.reponses[0],),q).point,.5)
             self.assertTrue(all(":" in o.texte and o.motif for o in q.options))
 
+class WordTelegraphique(unittest.TestCase):
+    def test_notes_avec_signe_egal_et_puces(self):
+        d=Document()
+        fiches=(
+            ("Taux de participation", "Rapport entre les bulletins déposés et les personnes inscrites"),
+            ("Taux de validation", "Proportion des bulletins acceptés après contrôle formel"),
+            ("Taux de réponse", "Part des formulaires d’enquête renvoyés au service"),
+            ("Indice de satisfaction", "Note moyenne donnée à la disponibilité du service"),
+            ("Indice d’attente", "Durée moyenne avant le début de la démarche"),
+            ("Taux de recours", "Part des dossiers examinés une seconde fois"),
+            ("Indice de couverture", "Proportion des communes disposant du service"),
+            ("Taux de correction", "Part des dossiers rectifiés après une première analyse"),
+            ("Indice de coût", "Dépense moyenne pour chaque dossier enregistré"),
+            ("Taux de suivi", "Part des dossiers ayant un bilan après clôture"),
+            ("Indice de capacité", "Nombre moyen de places disponibles par journée"),
+            ("Taux de clôture", "Part des dossiers finalisés pendant le trimestre"),
+        )
+        for j,(nom,definition) in enumerate(fiches):
+            d.add_paragraph(nom+(" = " if j%2 else " : ")+definition,style="List Bullet")
+        b=BytesIO();d.save(b)
+        p=lire_word(b.getvalue())
+        for choix in ("unique","multiple"):
+            got=produire(p,10,2,"qcm",choix,False,seed=12)
+            self.assertEqual(len(got),10)
+            for q in got:
+                self.assertEqual(len(set(q.choix)),5)
+                self.assertEqual(noter(q.reponses,q).point,1)
+                self.assertEqual(len(q.reponses),1 if choix=="unique" else 2)
+                for proof in (*q.preuves,*(x for option in q.options for x in option.preuves)):
+                    self.assertTrue(any(x.source==proof.source and proof.preuve in x.texte for x in p))
+
+    def test_formules_reparties_sur_plusieurs_paragraphes(self):
+        d=Document()
+        for val in ("Taux de réponse =", "Nombre de formulaires retournés / totalité des formulaires envoyés * 100",
+                    "Taux de réponse du panel =", "Nombre de formulaires retournés / formulaires du panel initial * 100"):
+            d.add_paragraph(val)
+        b=BytesIO();d.save(b)
+        p=lire_word(b.getvalue())
+        for choix in ("unique","multiple"):
+            q=produire(p,10,5,"qcm",choix,examen=True,seed=4)
+            self.assertEqual(len(q),1)
+            self.assertIn("Word · paragraphe 4",q[0].source)
+            self.assertEqual(len(q[0].choix),5)
+            self.assertEqual(noter(q[0].reponses,q[0]).point,1)
+        self.assertEqual(produire(p[:-1],10,5,"mixte","tous",examen=True,seed=4),[])
+
+    def test_le_moteur_ne_remplit_pas_avec_des_titres(self):
+        d=Document()
+        for t in ("Introduction", "Résultats : à compléter", "Note : voir schéma", "Conclusion"):
+            d.add_paragraph(t)
+        b=BytesIO();d.save(b)
+        self.assertEqual(produire(lire_word(b.getvalue()),10,2,"qcm","unique",True,seed=4),[])
+
 if __name__=="__main__":unittest.main()

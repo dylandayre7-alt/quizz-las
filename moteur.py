@@ -305,7 +305,7 @@ def lire_word(data):
         for nxt in paragraphs[j+1:j+13]:
             val=nxt.text.strip()
             style=nxt.style.name if nxt.style else ""
-            if not val or not (style.lower().startswith(("list","liste")) or nxt._p.xpath("./w:pPr/w:numPr")):
+            if not val or not ("list" in style.casefold() or nxt._p.xpath("./w:pPr/w:numPr")):
                 break
             items.append(val)
         if len(items)>=2:
