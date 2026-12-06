@@ -1,26 +1,37 @@
-# Quiz LAS et vétérinaire
+# Quiz LAS · Atelier de révision
 
-Transforme un PDF, un fichier Word (.docx) ou des notes collées en quiz. Le format se choisit dans la barre latérale : QCM, questions ouvertes ou mixte. Les questions directes issues des définitions et des phrases explicatives passent avant les textes à trous. Chaque corrigé affiche le passage du cours, avec les pages pour les PDF.
+Importe un PDF ou un Word, ou colle tes notes. Choisis le niveau, le format et, pour les QCM, le nombre de réponses autorisées. Les choix uniques utilisent des boutons radio sans sélection par défaut. Les choix multiples utilisent des cases indépendantes. Le mode examen masque les indices.
 
-Le moteur fonctionne sans Gemini ni autre API. Il ne crée pas de nouveaux cas cliniques. Une réponse ouverte différente du modèle est à relire, sans être considérée fausse automatiquement. Le cahier permet de rejouer les erreurs et les réponses à relire.
+## Difficulté
 
-## Lancer en local
+| Niveau | Exercice | Ce qui doit figurer dans le cours |
+|---|---|---|
+| 1 · Repérer | Retrouver un terme ou un élément | Une définition explicite ou une phrase complète |
+| 2 · Comprendre | Relier la description ou la fonction à la bonne notion parmi des notions proches | Des extraits comparables |
+| 3 · Distinguer | Comparer deux notions ou sélectionner leurs deux descriptions | Des définitions proches et, en QCM, des extraits distracteurs attestés |
+| 4 · Relier | Vérifier trois associations liées, QCM ou réponse structurée | Au moins trois extraits liés et assez de choix attestés |
+| 5 · Appliquer | Traiter un cas fourni avec sa solution | Un cas et son corrigé dans le même extrait, ou deux paragraphes Word consécutifs |
+
+Pour le niveau 5, le format le plus fiable est `Cas : énoncé → réponse` ou `Cas : énoncé` suivi de `Réponse : …`. Le QCM de niveau 5 n'est produit que si ce passage fournit assez d'autres vignettes corrigées pour les choix ; sinon, choisir Questions ouvertes. Le choix multiple est possible aux niveaux 3 et 4 avec suffisamment d'extraits. Le générateur indique s'il ne peut pas produire le nombre demandé : pas de remplissage avec des connaissances externes.
+
+## Ce qui vient des annales et ce qui n'en vient pas
+
+- [EDN, médecine, octobre 2024, épreuve P1 (CNG)](https://www.cng.sante.fr/sites/default/files/media/2024-10/edn_p1_oct_2024.pdf), notamment questions isolées et dossiers : inspiration pour les choix uniques, les choix multiples et les vignettes.
+- [Formats EDN (UNESS)](https://assistance.uness.fr/mod/page/view.php?id=90) : distinction des formats et entre questions isolées et dossiers progressifs. Le site ne simule pas le barème national ni les dossiers progressifs complets.
+- [Concours Agro-Véto BCPST 2025, analyse de documents, rapport officiel](https://www.concours-agro-veto.net/IMG/pdf/rapport_epreuve_sur_document_2025_vdef-2.pdf) et [exemples d'oral de biologie en annexe](https://www.concours-agro-veto.net/IMG/pdf/rapportdejury_oralbio_2025_vdef.pdf#page=22) : justification sur document et mise en relation de plusieurs indices, pas des annales cliniques d'école vétérinaire.
+
+Le curseur mesure une **progression pédagogique** inspirée de ces formats, sans équivalence officielle de niveau. Aucun énoncé, réponse ou fait provenant des annales n'est injecté dans l'application. À l'exécution, le moteur ne consulte ni le Web ni une IA : toutes les propositions sont des termes/descriptions du cours, y compris les distracteurs.
+
+## Corrigé
+
+Il montre la réponse donnée, la réponse attendue, les raisons liées à chaque option et les passages source. Le plan de révision est construit à partir des questions ratées et des options confondues. Une option appartenant à un autre extrait est non attendue ici, pas déclarée scientifiquement fausse hors contexte. Les formulations ouvertes non vérifiables restent hors score automatique. Une erreur de lecture du document, notamment via OCR, reste à contrôler dans l'extrait cité.
+
+## Lancer et tester
 
 ```sh
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
-```
-
-Installe Tesseract avec les langues française et anglaise uniquement si tu veux lire des PDF scannés. Sur Streamlit Community Cloud, `packages.txt` installe ces dépendances.
-
-## Tests
-
-```sh
 python -m unittest -v
 ```
 
-## Mode examen médecine / vétérinaire
-
-Les indices et le nombre de bonnes réponses ne sont pas affichés. L’examen utilise des associations à plusieurs réponses, des comparaisons entre deux notions et les cas explicitement corrigés dans le document. Pour les notes, on peut écrire `Cas : énoncé → réponse` sur une ligne ou mettre `Réponse : terme` sur la ligne suivante. Le nombre demandé est un maximum : les exercices simples ne servent pas à remplir une épreuve si les extraits ne s’y prêtent pas. La démo utilise des exemples pédagogiques intégrés, pas des annales officielles.
-
-La note automatique couvre les choix cochés et les réponses ouvertes qui correspondent au modèle, y compris quelques synonymes reconnus. Pour les formulations différentes, l’application met en évidence des notions repérées, des éléments non détectés et des contradictions possibles (négation, sens opposé, chiffre ou unité). Elle affiche toujours le passage source et laisse les réponses incertaines hors note. Sans modèle de langue, elle ne valide pas toutes les paraphrases ni la justesse médicale d’une réponse.
+Installe Tesseract avec le français et l'anglais pour les scans. L'application n'utilise aucune API payante.
