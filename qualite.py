@@ -15,6 +15,7 @@ from variantes import cle_question, plans
 from notes_word import questions_ratios
 from cas_appliques import questions_appliquees, sequences_explicites
 from word_raisonnement import comparaisons as comparaisons_word, tableaux as tableaux_word, listes_ordonnees
+from contrastes_sourcables import questions_contrastes
 
 # Une entrée avec deux-points n'est pas forcément une définition.
 FORME_DEFINITION = re.compile(
@@ -265,7 +266,7 @@ def cas(passages):
 
 def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
     historique=historique or {}
-    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(questions_appliquees(passages,rng))+list(sequences_explicites(passages,rng))+list(comparaisons_word(passages,rng))+list(tableaux_word(passages,rng))+list(listes_ordonnees(passages,rng))+list(questions_ratios(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
+    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(questions_appliquees(passages,rng))+list(sequences_explicites(passages,rng))+list(questions_contrastes(passages,rng))+list(comparaisons_word(passages,rng))+list(tableaux_word(passages,rng))+list(listes_ordonnees(passages,rng))+list(questions_ratios(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
     def accepte(q):
         if re.search(r"fiches? ont perdu|rétablir les légendes|restitue .*fiches",q.texte+" "+q.contexte,re.I):
             return False

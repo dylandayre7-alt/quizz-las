@@ -85,3 +85,8 @@ Les questions de reclassement d'étiquettes ne sont plus proposées. Les nouveau
 ### Génération générale pour Word
 
 Le générateur peut maintenant comparer des relations écrites dans le cours, interpréter les écarts d'un tableau numérique et tester un enchaînement si les étapes sont explicitement numérotées. Ces questions ne demandent pas de deviner un titre et ne dépendent pas d'un chapitre préprogrammé. Les distracteurs sont construits sur les mêmes passages, et les éléments ambigus restent exclus. La quantité réellement générée est affichée ; aucun nombre n'est garanti pour un fichier arbitraire.
+
+### Word : contrastes dans les notes abrégées
+
+Les phrases qui attribuent des actions explicites à des éléments proches peuvent être comparées, même quand les verbes ne sont pas identiques. Les propositions incorrectes échangent des attributions que les extraits permettent de comparer, et le corrigé cite ces extraits. Les titres composés et les sujets ambigus ne sont pas reformulés automatiquement.
+Les cas de tissus musculaires sont proposés seulement quand toutes les observations nécessaires sont présentes dans le document. Le niveau d’un cas dépend du raisonnement demandé ; en examen, rien n’est remonté artificiellement à 5/5.

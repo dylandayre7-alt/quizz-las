@@ -15,7 +15,7 @@ EXCLUS = re.compile(r"\b(?:protocole|posologie|antibiotique|concentrations?|admi
 RACINE = re.compile(r"^Word · (?:paragraphe|tableau|encadré) \d+$")
 FRAGMENT = re.compile(r"^(?:voir|notamment|par |vers |pour |lors de |dans |selon |et |ou |mais |puis |chez |comme |avec |suite à |sans |en raison de )",re.I)
 COUPURE = re.compile(r"\s*(?::|(?<!<)=(?!=)|->|→)\s*")
-AFFIRM = re.compile(r"^(.{3,78}?) (désigne|correspond à|représente|mesure|exprime|indique|comprend|contient|décrit|regroupe|quantifie|se calcule (?:en|par)|permet de|sert à|est (?:la|le|une?|l[’'])) (.{9,145})$",re.I)
+AFFIRM = re.compile(r"^(.{3,78}?) (désigne|correspond à|représente|mesure|exprime|indique|comprend|contient|décrit|regroupe|quantifie|se calcule (?:en|par)|permet de|sert à|maintient|fixe|unit|relie|stabilise|assure|renforce|coiffe|délimite|protège|est (?:la|le|une?|l[’'])) (.{9,145})$",re.I)
 UNITE = re.compile(r"\b(?:cm|km|mm|mètres?|secondes?|minutes?|heures?|jours?|semaines?|mois|années?|points?|litres?|watts?|joules?|calories?)\b|%")
 ROLES = {
  "désigne":"définition","correspond à":"définition","représente":"définition",
@@ -23,6 +23,7 @@ ROLES = {
  "mesure":"mesure","exprime":"mesure","indique":"mesure","quantifie":"mesure","se calcule par":"mesure","se calcule en":"mesure",
  "comprend":"composition","contient":"composition","regroupe":"composition",
  "permet de":"rôle","sert à":"rôle","décrit":"rôle",
+ **dict.fromkeys(("maintient","fixe","unit","relie","stabilise","assure","renforce","coiffe","délimite","protège"),"action explicite"),
 }
 REPERE = re.compile(r"\b(?:mesure|taux|rapport|indice|durée|densité|proportion|moyenne|fréquence|variation|coefficient|paramètre|pourcentage)\b",re.I)
 PROBLEME = re.compile(r"\b(?:chapitre|introduction|objectif|résumé|conclusion|généralités|cycle hormonal|note|exemple|figure|tableau|résultats|section)\b",re.I)
@@ -63,9 +64,14 @@ def extractions(passages):
             return
         if PROBLEME.search(sujet) or FRAGMENT.search(sujet) or FRAGMENT.search(detail) or not normal(sujet):
             return
-        if re.search(r"[;!?/→=]|\b(?:donc|etc|voir|pourtant|parfois|selon|peut-être)\b",detail,re.I):
+        if re.search(r"[;!?/→=]|\b(?:donc|etc|voir|pourtant|parfois|selon|peut-être)\b",detail,re.I) or re.search(r"\b(?:ne |n[’']|pas\b|aucun\w*\b|jamais\b|seul\w*\b|son\b|sa\b|ses\b)",sujet+" "+detail,re.I):
             return
         if normal(sujet) in normal(detail) or normal(detail) in normal(sujet) or normal(sujet).split()[0] in {"il","elle","ce","cette","cela","on","nous","ils","elles"}:
+            return
+        if famille=="action explicite" and (
+                re.search(r"[:,=;!?()]|\b(?:elle|il|ils|elles|on|qui|dont)\b",sujet,re.I)
+                or re.match(r"^(?:les|des|ces|leurs)\b",sujet,re.I)
+                or re.search(r"\b(?:et|ou)\b",sujet,re.I)):
             return
         if not ok(ev.preuve):
             return
@@ -135,10 +141,16 @@ def comparaisons(passages,rng):
             if not propre_swap(a,b) or not propre_swap(b,a):
                 continue
             # Des formulations communes à une même famille évitent d'attribuer un verbe à la mauvaise entité.
-            if a.predicat.casefold()!=b.predicat.casefold():
+            def compatible(x,y):
+                # Verbes d’action au singulier : conserve le groupe verbal entier,
+                # ne greffe pas le complément d’un verbe différent.
+                return (x.predicat.casefold()==y.predicat.casefold() or
+                        (x.famille==y.famille=="action explicite" and
+                         bool(mots(x.detail)&mots(y.detail))))
+            if not compatible(a,b):
                 continue
             c=next((d for n,d in others if n and d not in (a,b) and proches(b,d)
-                    and d.predicat.casefold()==a.predicat.casefold()
+                    and compatible(a,d) and compatible(b,d)
                     and propre_swap(a,d) and propre_swap(b,d)),None)
             if not c:continue
             ev=(a.preuve,b.preuve)
@@ -147,7 +159,7 @@ def comparaisons(passages,rng):
                 if x.predicat=="—":
                     det="le" if y.detail.lower().split()[0] in {"rapport","nombre","temps","total"} else "la"
                     return phrase(f"Le cours définit « {x.sujet} » comme {det} {y.detail[:1].lower()+y.detail[1:]}")
-                return phrase(x.sujet+" "+joint(x.predicat,y.detail))
+                return phrase(x.sujet+" "+joint(y.predicat,y.detail))
             vrai=[Option(forme(a,a),(a.preuve,),f"Le cours décrit cette relation pour « {a.sujet} »."),
                   Option(forme(b,b),(b.preuve,),f"Le cours décrit cette relation pour « {b.sujet} ».")]
             faux=[Option(forme(a,b),ev,f"Cette description est celle de « {b.sujet} », pas celle donnée pour « {a.sujet} »."),
@@ -159,6 +171,7 @@ def comparaisons(passages,rng):
                 "mesure":f"Un compte rendu utilise « {a.sujet} » et « {b.sujet} ». Quelles différences entre les deux indicateurs doit-il respecter ?",
                 "lieu":f"Quelles localisations faut-il retenir pour distinguer « {a.sujet} » et « {b.sujet} » ?",
                 "composition":f"Quels éléments permettent de distinguer la composition de « {a.sujet} » de celle de « {b.sujet} » ?",
+                "action explicite":f"Dans le mécanisme décrit par le cours, comment distinguer les actions de « {a.sujet} » et de « {b.sujet} » ?",
                 "rôle":f"Quelles affirmations distinguent le rôle de « {a.sujet} » de celui de « {b.sujet} » dans le cours ?",
                 "définition":f"Pour éviter de confondre « {a.sujet} » et « {b.sujet} », que faut-il retenir de chaque notion ?",
             }[a.famille]
@@ -167,7 +180,19 @@ def comparaisons(passages,rng):
                 return replace(q,explication=exp,cle_dossier="word-relation:"+signature("|".join(idi)),
                                competence="Distinguer des relations documentées")
             yield f(make(en,vrai+faux,[v.texte for v in vrai],ev,2,rng))
-            choices=plans(vrai,faux,ev3,exp)
+            if a.famille=="action explicite":
+                couple=((a,b),(b,a),(c,b),(a,c),(b,c))
+                choices=[]
+                for x,y in couple:
+                    erreur=[]
+                    for sujet, attribution in ((a,x),(b,y)):
+                        if sujet!=attribution:
+                            erreur.append(f"Le cours rattache « {joint(attribution.predicat,attribution.detail)} » à « {attribution.sujet} », pas à « {sujet.sujet} » dans cette comparaison.")
+                    choices.append(Option(forme(a,x)+" "+forme(b,y),ev3," ".join(erreur) or exp))
+                if len({normal(o.texte) for o in choices})!=5:
+                    continue
+            else:
+                choices=plans(vrai,faux,ev3,exp)
             # Une seule synthèse : formulations et longueur comparables.
             yield f(make(en+" Choisis le bilan complet.",choices,[choices[0].texte],ev,2,rng))
             yield f(make(en,[],[exp],ev,2))

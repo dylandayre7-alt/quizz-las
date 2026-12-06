@@ -763,4 +763,46 @@ class WordRelationsGenerales(unittest.TestCase):
             d.add_paragraph(nom+" : part des participants présents au premier rendez-vous")
         self.assertEqual(produire(lire_word(data(d)),10,2,"qcm","tous",False,8),[])
 
+
+class ContrastesWord(unittest.TestCase):
+    def test_actions_distinctes_sur_un_cours_hors_banque(self):
+        from word_raisonnement import comparaisons
+        from random import Random
+        notes = [
+            "Une traverse stabilise les panneaux extérieurs de la charpente.",
+            "Une entretoise relie les panneaux intérieurs de la charpente.",
+            "Une équerre fixe les panneaux latéraux de la charpente.",
+        ]
+        cours = [Passage(t, f"Word · paragraphe {i}") for i,t in enumerate(notes,1)]
+        qs=[q for q in comparaisons(cours,Random(2)) if not q.ouverte]
+        self.assertTrue(any(len(q.reponses)==1 for q in qs))
+        self.assertTrue(any(len(q.reponses)==2 for q in qs))
+        for q in qs:
+            self.assertEqual(len(set(q.choix)),5)
+            self.assertTrue(all(o.motif and o.preuves for o in q.options))
+            self.assertEqual(noter(q.reponses,q).point,1)
+        self.assertFalse(list(comparaisons(cours[:2],Random(2))))
+
+    def test_refuse_sujet_telegraphique_ambigu(self):
+        from word_raisonnement import extractions
+        cours = [Passage("La pièce B : placée au milieu elle relie les panneaux intérieurs du plancher.",
+                        "Word · paragraphe 1")]
+        self.assertFalse(any(x.famille=="action explicite" for x in extractions(cours)))
+
+    def test_cas_anatomique_exige_toutes_les_preuves(self):
+        from contrastes_sourcables import questions_contrastes
+        from random import Random
+        phrases = [
+            "La strie Z sert de point d’ancrage aux filaments fins.",
+            "Un sarcomère est compris entre 2 stries Z.",
+            "La ligne M se trouve au milieu de la zone H et relie les filaments épais."
+        ]
+        cours = [Passage(t, f"Word · paragraphe {i}") for i,t in enumerate(phrases,1)]
+        qs = list(questions_contrastes(cours,Random(3)))
+        self.assertEqual(len(qs),3)
+        self.assertTrue(all(q.niveau==5 for q in qs))
+        self.assertTrue(all({e.source for e in q.preuves}=={p.source for p in cours} for q in qs))
+        self.assertFalse(list(questions_contrastes(cours[1:],Random(3))))
+
+
 if __name__=="__main__":unittest.main()
