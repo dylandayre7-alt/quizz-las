@@ -79,6 +79,28 @@ class Moteur(unittest.TestCase):
         b=BytesIO();d.save(b)
         x=lire_word(b.getvalue())
         self.assertIn("Proximal",x[1].texte)
+    def test_word_tableau_numerique_niveau_5(self):
+        d=Document()
+        d.add_paragraph("Deux critères sur un tableau de mesures.")
+        tab=d.add_table(rows=5,cols=3)
+        vals=[("Lot","Indice de lisibilité","Indice de stabilité"),("A","2","3"),("B","4","5"),("C","4","1"),("D","1","5")]
+        for row,values in zip(tab.rows,vals):
+            for c,v in zip(row.cells,values):c.text=v
+        data=BytesIO();d.save(data)
+        p=lire_word(data.getvalue())
+        q=produire(p,10,1,"qcm","unique",True,8,examen=True)[0]
+        self.assertEqual(q.reponses,("A et B",))
+        self.assertEqual(q.niveau,5)
+        self.assertIn("Word · tableau", q.source)
+
+    def test_cas_conditions_produit_sans_banque(self):
+        p=[Passage("Si la quantité de sédiments augmente, alors la visibilité locale du plan d’eau diminue. Lorsque la quantité de sédiments se stabilise, la visibilité locale peut être mesurée de façon reproductible.", "PDF · page 2")]
+        q=produire(p,10,1,"qcm","multiple",True,8,examen=True)[0]
+        self.assertEqual(q.niveau,5)
+        self.assertEqual(len(q.reponses),2)
+        self.assertIn("augment",q.contexte)
+        self.assertIn("d’eau",q.explication)
+
     def test_sans_matiere(self):
         self.assertEqual(generer([Passage("Petit titre","A")],30,2,1),[])
         self.assertEqual(generer([Passage("Incubation : Le protocole expérimental ne doit pas servir de question.","A")],30,2,1),[])

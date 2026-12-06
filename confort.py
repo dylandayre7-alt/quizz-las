@@ -6,7 +6,7 @@ import re
 from qualite import selection, verifier_terme
 from dossiers import noter_dossier
 from examen import corriger
-from moteur import canon, lire_pdf
+from moteur import canon, lire_page
 
 
 def etat_page(page):
@@ -36,17 +36,18 @@ def lecture_lot(data,debut,fin,ocr,details=False):
                 etat=etat_page(doc[i-1])
             except (ValueError,RuntimeError):
                 etat="a_lire"
-            if etat!="a_lire":
+            if etat in ("titre","vide"):
                 manquantes[i]=etat
                 continue
             try:
-                lectures,_=lire_pdf(data,i,i,ocr)
-            except ValueError:
-                lectures,_=lire_pdf(data,i,i,False)
-            if lectures:
-                captures.extend(lectures)
-            else:
-                manquantes[i]="illisible" if ocr else "ocr_desactive"
+                extrait,recupere,panne=lire_page(doc[i-1],i,ocr)
+                if extrait:
+                    captures.append(extrait)
+                else:
+                    manquantes[i]="ocr_erreur" if panne else ("figure" if etat=="figure" else
+                                   ("illisible" if ocr else "ocr_desactive"))
+            except (ValueError,RuntimeError):
+                manquantes[i]="ocr_erreur" if ocr else "illisible"
     return captures,manquantes if details else list(manquantes),dernier+1
 
 def produire(passages,nombre,niveau,mode,choix,completer=True,seed=None,examen=False):
