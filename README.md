@@ -77,3 +77,7 @@ Les dossiers d’anatomie et de physiologie de l’appareil génital féminin n�
 ### Notes Word abrégées
 
 Le générateur reconnaît les fiches courtes (« notion : description », « notion = description », flèches) et certaines formules sur deux paragraphes. Il sélectionne des notions voisines pour proposer cinq choix dont chaque corrigé renvoie aux notes. Les titres isolés et les descriptions ambiguës ne servent pas à remplir le quiz. Les images seules et les formules sans texte exploitable restent des limites ; le niveau 5 exige toujours un raisonnement démontrable.
+
+### Questions d'application
+
+Les questions de reclassement d'étiquettes ne sont plus proposées. Les nouveaux cas visent une décision, une distinction utile, un calcul ou un enchaînement. Ils ne sont affichés que si les passages nécessaires sont trouvés. Une même notion ne compte pas deux fois parce qu'elle existe en entraînement et en examen. Cinq propositions par QCM sont conservées. Les formules et progressions explicites peuvent aussi donner des exercices sans banque de cas spécifique.

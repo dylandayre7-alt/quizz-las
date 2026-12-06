@@ -8,11 +8,12 @@ from atelier import Extrait, Option, extraire_cas, lire_faits, make, propre
 from diapositives import listes, libelle
 from examen import Correction, exact
 from dossiers import questions_dossiers, questions_strategie
-from ancrage import questions_ancres, chaines_causales, transitions_documentees, recoupements
+from ancrage import questions_ancres, chaines_causales, transitions_documentees
 from sources_cas import cas_sourcables, cas_comparaison_tableau, cas_conditions
 from moteur import canon, compact, unique
 from variantes import cle_question, plans
-from notes_word import questions_word, questions_ratios
+from notes_word import questions_ratios
+from cas_appliques import questions_appliquees, sequences_explicites
 
 # Une entrée avec deux-points n'est pas forcément une définition.
 FORME_DEFINITION = re.compile(
@@ -263,8 +264,13 @@ def cas(passages):
 
 def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
     historique=historique or {}
-    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(recoupements(passages,rng))+list(questions_word(passages,rng))+list(questions_ratios(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
+    candidats=list(transitions_documentees(passages,rng))+list(chaines_causales(passages,rng))+list(questions_ancres(passages,rng))+list(cas_conditions(passages,rng))+list(cas_comparaison_tableau(passages,rng))+list(cas_sourcables(passages,rng))+list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(questions_appliquees(passages,rng))+list(sequences_explicites(passages,rng))+list(questions_ratios(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
     def accepte(q):
+        if re.search(r"fiches? ont perdu|rétablir les légendes|restitue .*fiches",q.texte+" "+q.contexte,re.I):
+            return False
+        if not q.ouverte and any(re.fullmatch(r"(?:le |la |les )?(?:cycle hormonal|introduction|généralités|conclusion|résultats|méthodes)",r.strip(),re.I)
+                                  for r in q.reponses):
+            return False
         if not completer and q.niveau!=niveau:
             return False
         if q.ouverte:
@@ -289,7 +295,9 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng,historique=None):
         return replace(q,options=tuple(retenues),choix=tuple(o.texte for o in retenues))
     candidats=[cinq(q) for q in candidats if accepte(q)]
     rng.shuffle(candidats)
-    candidats.sort(key=lambda q:(historique.get(cle_question(q),0),abs(niveau-q.niveau),not bool(q.contexte),q.niveau<niveau))
+    candidats.sort(key=lambda q:(historique.get(cle_question(q),0),abs(niveau-q.niveau),
+                                not bool(q.contexte),q.niveau<niveau,
+                                not q.cle_dossier.startswith(("application:","cas-sources:","chronologie:"))))
     ouverts=[q for q in candidats if q.ouverte]
     fermes=[q for q in candidats if not q.ouverte]
     result=[]; vus=set(); formes=set(); dossiers=set()
