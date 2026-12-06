@@ -665,4 +665,102 @@ class WordTelegraphique(unittest.TestCase):
         b=BytesIO();d.save(b)
         self.assertEqual(produire(lire_word(b.getvalue()),10,2,"qcm","unique",True,seed=4),[])
 
+MESURES=[
+("Taux de réponse","part des participants ayant renvoyé un questionnaire complet"),
+("Taux de refus","part des participants ayant décliné l’entretien avec l’équipe"),
+("Taux de suivi","part des participants joints lors du second rendez-vous"),
+("Taux de rappel","part des participants contactés plus d’une fois par téléphone"),
+("Taux de validation","part des questionnaires retenus après vérification formelle"),
+("Taux de doublons","part des questionnaires transmis plusieurs fois par le même participant"),
+("Taux d’abandon","part des participants qui arrêtent avant la fin du suivi"),
+("Taux de contact","part des participants auxquels une invitation a été envoyée"),
+("Taux de présence","part des participants venus au rendez-vous de groupe"),
+("Taux de report","part des rendez-vous repoussés vers une autre semaine"),
+("Taux de rendez-vous tenus","part des rendez-vous terminés dans le délai prévu"),
+("Taux de consentement","part des participants ayant signé le formulaire requis"),
+("Taux de retour postal","part des questionnaires revenus par courrier postal"),
+("Taux de réponse en ligne","part des questionnaires transmis par le portail"),
+("Taux de réinscription","part des participants qui demandent un second rendez-vous"),
+("Taux de fiches incomplètes","part des questionnaires qui ne contiennent pas le code demandé"),
+("Taux d’annulation","part des rendez-vous annulés sans nouvelle date"),
+("Taux de réservation","part des rendez-vous confirmés par écrit avant la date"),
+("Taux de réclamation","part des participants ayant signalé une difficulté administrative"),
+("Taux d’accueil","part des personnes accueillies au guichet prévu"),
+("Taux de satisfaction","part des participants qui déclarent être satisfaits du service"),
+("Taux de demandes instruites","part des demandes analysées par un agent dans la semaine"),
+("Taux d’envoi","part des demandes transmises à l’équipe régionale"),
+("Taux de traitement","part des dossiers clôturés par le service compétent"),
+]
+def data(d):
+ b=BytesIO();d.save(b);return b.getvalue()
+
+def doc77():
+ d=Document()
+ d.add_heading("Suivi d’une enquête administrative",1)
+ for i,(k,v) in enumerate(MESURES): d.add_paragraph(k+(" : " if i%2 else " = ")+v)
+ for i in range(52): d.add_paragraph("Repère de navigation "+str(i+1))
+ return data(d)
+
+def doc_tables():
+ d=Document()
+ for i in range(4):
+  d.add_heading("Séries de mesures "+str(i+1),1)
+  t=d.add_table(rows=7,cols=4)
+  for j,st in enumerate(("Échantillon","Longueur (cm)","Temps (secondes)","Score (points)")):t.cell(0,j).text=st
+  for x in range(1,7):
+   for j,v in enumerate(("Série "+str(i+1)+"-"+str(x),x+i+1,3*x+i+2,2*x+i+4)):t.cell(x,j).text=str(v)
+ return data(d)
+
+def doc_fonctions():
+ d=Document()
+ groupes={
+   "Atelier de papier":["Le bac bleu contient les feuilles déjà découpées.","Le bac vert contient les chutes de papier pliées.","Le bac gris contient les feuilles vierges.","Le bac blanc contient les gabarits de pliage."],
+   "Équipement de salle":["Le placard nord contient les affiches de bienvenue.","Le placard sud contient les feuilles dédiées aux exercices.","Le placard est contient les badges des nouveaux visiteurs.","Le placard ouest contient les fournitures de papeterie."],
+   "Équipement de terrain":["La mallette bleue contient les boîtes de rangement vides.","La mallette rouge contient les filtres à poussière propres.","La mallette verte contient les cartes plastifiées du secteur.","La mallette grise contient les sangles de maintien noires."],
+   "Équipement du musée":["Le casier central contient les invitations des visiteurs.","Le casier ouvert contient les programmes du week-end.","Le casier supérieur contient les catalogues des expositions.","Le casier fermé contient les fiches des œuvres prêtées."],
+   "Historiques":["Le dossier rouge contient les plans des salles anciennes.","Le dossier noir contient les comptes rendus administratifs.","Le dossier bleu contient les descriptions des objets exposés.","Le dossier vert contient les horaires des visites guidées."],
+ }
+ for ch,ps in groupes.items():
+  d.add_heading(ch,1)
+  for p in ps:d.add_paragraph(p)
+ return data(d)
+
+class WordRelationsGenerales(unittest.TestCase):
+    def test_trois_structures_word_hors_banque(self):
+        from variantes import cle_question
+        for fab,level in ((doc77,2),(doc_tables,3),(doc_fonctions,2)):
+            p=lire_word(fab())
+            if fab==doc77:
+                self.assertEqual(len(p),77)
+            for choix in ("unique","multiple"):
+                for seed in range(3):
+                    qs=produire(p,10,level,"qcm",choix,False,seed=seed)
+                    self.assertEqual(len(qs),10, (fab.__name__,choix,seed))
+                    self.assertEqual(len({cle_question(q) for q in qs}),10)
+                    self.assertEqual({q.niveau for q in qs},{level})
+                    for q in qs:
+                        self.assertEqual(len(set(q.choix)),5)
+                        self.assertEqual(noter(q.reponses,q).point,1)
+                        self.assertTrue(q.explication and all(o.motif and o.preuves for o in q.options))
+                        self.assertNotIn("fiche A indique",q.contexte)
+                        self.assertTrue(all(any(x.source==ev.source and ev.preuve in x.texte for x in p) for ev in q.preuves))
+    def test_ordre_explicite_seulement(self):
+        from word_raisonnement import listes_ordonnees
+        from random import Random
+        d=Document()
+        for i,nom in enumerate(("Étudier les services existants","Consulter les responsables de quartier",
+                   "Définir les critères du projet","Présenter le budget prévisionnel","Publier le calendrier prévisionnel"),1):
+            d.add_paragraph(f"Étape {i} : {nom}")
+        ps=lire_word(data(d))
+        q=list(listes_ordonnees(ps,Random(9)))
+        self.assertEqual(len(q),3)
+        self.assertTrue(all(len(x.choix)==5 for x in q if not x.ouverte))
+        self.assertEqual(list(listes_ordonnees(ps[:2]+ps[3:],Random(9))),[])
+
+    def test_ambiguite_ecartee_sans_chercher_des_faux_ailleurs(self):
+        d=Document()
+        for nom in ("Taux de groupe A","Taux de groupe B","Taux de groupe C","Taux de groupe D"):
+            d.add_paragraph(nom+" : part des participants présents au premier rendez-vous")
+        self.assertEqual(produire(lire_word(data(d)),10,2,"qcm","tous",False,8),[])
+
 if __name__=="__main__":unittest.main()

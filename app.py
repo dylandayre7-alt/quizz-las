@@ -163,13 +163,13 @@ with gen:
                     message+=" Le mode examen ne garde que les questions de niveau 5 que le cours permet de justifier. Aucun remplacement par un niveau inférieur."
                 else:
                     if not qs:
-                        message+=" Aucune question n’a passé les contrôles avec ce format et ce niveau."
+                        message+=" Le générateur n’a pas trouvé de question fiable pour ce format et ce niveau."
                         if not comp:
-                            message+=" En entraînement, tu peux autoriser les autres niveaux."
+                            message+=" Les autres niveaux ne sont pas autorisés dans ces réglages."
                     else:
                         message+=" Le générateur n’a pas trouvé davantage de questions vérifiables avec ces réglages."
             if len(qs)<nombre_cible and fmt in ("qcm","mixte"):
-                message+=" Chaque QCM exige cinq propositions justifiables. Le format « Questions ouvertes » peut exploiter d’autres extraits."
+                message+=" Les QCM incomplets ou ambigus ont été écartés. Le format « Questions ouvertes » peut utiliser d’autres passages."
             ajouts=sum(q.niveau!=niv for q in qs)
             if ajouts:
                 message+=f" {ajouts} à un autre niveau, indiqué sur la question."

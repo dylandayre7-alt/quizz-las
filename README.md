@@ -81,3 +81,7 @@ Le générateur reconnaît les fiches courtes (« notion : description », « no
 ### Questions d'application
 
 Les questions de reclassement d'étiquettes ne sont plus proposées. Les nouveaux cas visent une décision, une distinction utile, un calcul ou un enchaînement. Ils ne sont affichés que si les passages nécessaires sont trouvés. Une même notion ne compte pas deux fois parce qu'elle existe en entraînement et en examen. Cinq propositions par QCM sont conservées. Les formules et progressions explicites peuvent aussi donner des exercices sans banque de cas spécifique.
+
+### Génération générale pour Word
+
+Le générateur peut maintenant comparer des relations écrites dans le cours, interpréter les écarts d'un tableau numérique et tester un enchaînement si les étapes sont explicitement numérotées. Ces questions ne demandent pas de deviner un titre et ne dépendent pas d'un chapitre préprogrammé. Les distracteurs sont construits sur les mêmes passages, et les éléments ambigus restent exclus. La quantité réellement générée est affichée ; aucun nombre n'est garanti pour un fichier arbitraire.
