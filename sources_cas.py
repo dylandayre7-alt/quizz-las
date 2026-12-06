@@ -2,6 +2,7 @@
 from dataclasses import replace
 import unicodedata
 import re
+from cas_physiologie import REPRO
 from moteur import canon, compact
 
 # Un cas : situation, question, preuves (toutes obligatoires), bonnes conclusions,
@@ -114,7 +115,7 @@ ARN = [
 def cas_sourcables(passages,rng):
     from atelier import Extrait, Option, make, propre
     indexes=[(p,canon(compact(p.texte))) for p in passages]
-    for i, (contexte,enonce,ancres,bonnes,fausses) in enumerate(HISTO+ARN):
+    for i, (contexte,enonce,ancres,bonnes,fausses) in enumerate(HISTO+ARN+REPRO):
         retenues=[]
         for ancre in ancres:
             reg=re.compile(ancre)
