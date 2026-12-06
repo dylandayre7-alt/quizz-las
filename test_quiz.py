@@ -5,7 +5,8 @@ from unittest.mock import patch
 import fitz
 from docx import Document
 from streamlit.testing.v1 import AppTest
-from moteur import Passage, generer, lire_pdf, lire_word, reponse_exacte
+from examen import corriger, generer_examen, exact
+from moteur import Question, Passage, generer, lire_pdf, lire_word, reponse_exacte
 
 T="""Proximal : situé près de l’origine d’une structure.
 Distal : situé loin de l’origine d’une structure.
@@ -80,7 +81,71 @@ class Moteur(unittest.TestCase):
         self.assertEqual(generer([Passage("Petit titre","A")],30,2,1),[])
         self.assertEqual(generer([Passage("Incubation : Le protocole expérimental ne doit pas servir de question.","A")],30,2,1),[])
 
+E=T+"""
+Systole : phase de contraction d’une cavité cardiaque.
+Diastole : phase de relâchement d’une cavité cardiaque.
+Cas : Chez un chien, une cavité cardiaque se contracte et éjecte son contenu. Quelle phase est observée ?
+Réponse : Systole
+"""
+
+class Examen(unittest.TestCase):
+    def test_vignettes_qrm_et_provenance(self):
+        for mode in ("qcm","ouverte","mixte"):
+            qs=generer_examen([Passage(E,"PDF · page 4")],15,mode,seed=8)
+            self.assertTrue(qs)
+            self.assertEqual(len(qs),len({q.citation for q in qs}))
+            self.assertTrue(all(q.source=="PDF · page 4" and all(c.strip() in E for c in q.citation.splitlines()) for q in qs))
+            self.assertEqual({q.ouverte for q in qs},{"qcm":{False},"ouverte":{True},"mixte":{False,True}}[mode])
+            self.assertTrue(any("Vignette" in q.texte for q in qs))
+            if mode!="ouverte":
+                rm=next(q for q in qs if q.texte.startswith("QRM"))
+                self.assertEqual(len(rm.choix),5)
+                self.assertEqual(len(rm.reponses),2)
+                self.assertEqual(corriger(rm.reponses,rm).point,1)
+                f=next(x for x in rm.choix if x not in rm.reponses)
+                self.assertEqual(corriger((rm.reponses[0],f),rm).point,0)
+                self.assertEqual(len(corriger((rm.reponses[0],f),rm).details),2)
+    def test_notions_et_inversions(self):
+        q=Question("Explique la systole",(),("Phase de contraction d’une cavité cardiaque",),"…","PDF · page 4","",True)
+        v=corriger(("Une cavité cardiaque se contracte.",),q)
+        self.assertIsNone(v.point)
+        self.assertTrue(any("repérés" in x and "contraction" in x for x in v.details))
+        self.assertTrue(any("Contraste" in x for x in corriger(("Relâchement de la cavité cardiaque.",),q).details))
+        self.assertTrue(any("Négation" in x for x in corriger(("La cavité cardiaque ne se contracte jamais.",),q).details))
+        self.assertEqual(corriger(q.reponses,q).point,1)
+        self.assertTrue(exact("phase de relaxation", "phase de relâchement"))
+        self.assertFalse(exact("phase de contraction", "phase de relâchement"))
+        self.assertFalse(exact("-0,5 mL","+0,5 mL"))
+        self.assertFalse(exact("1,5 mL","15 mL"))
+        self.assertFalse(exact("0,5 mL","0,5 L"))
+    def test_comparaison_sans_credit_inverse(self):
+        qs=generer_examen([Passage(E,"PDF · page 4")],20,"ouverte",seed=6)
+        q=next(x for x in qs if set(z.split(":")[0].strip() for z in x.reponses)=={"Systole","Diastole"})
+        a,b=[x.split(":",1) for x in q.reponses]
+        self.assertEqual(corriger(("\n".join(q.reponses),),q).point,1)
+        inv=corriger((a[0]+":"+b[1]+"\n"+b[0]+":"+a[1],),q)
+        self.assertIsNone(inv.point)
+        self.assertTrue(all("autre notion" in x for x in inv.details))
+    def test_refus_remplissage_automatique(self):
+        self.assertEqual(generer_examen([Passage("Le tendon transmet la force. Phrase isolée.","A")],20),[])
+
 class Interface(unittest.TestCase):
+    def test_demo_examen_et_corrige(self):
+        app=AppTest.from_file('app.py',default_timeout=12).run()
+        next(x for x in app.toggle if x.label=="Mode examen").set_value(True).run()
+        next(x for x in app.button if x.label=="Essayer la démo").click().run()
+        qs=app.session_state["quiz"]
+        self.assertTrue(app.multiselect)
+        self.assertGreater(len(app.text_area),1)
+        self.assertFalse(any(v.label=="Indice" for v in app.expander))
+        self.assertTrue(any(q.texte.startswith(("QRM","Vignette","Compare")) for q in qs))
+        app.multiselect[0].set_value(list(next(q for q in qs if not q.ouverte).reponses))
+        app.text_area[1].set_value("Ma réponse rédigée autrement.")
+        next(x for x in app.button if x.label=="Corriger le quiz").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.metric[0].value,f"1 / {len(qs)-1}")
+        self.assertTrue(any("À vérifier" in x.label for x in app.expander))
+
     def test_session_complete(self):
         app=AppTest.from_file('app.py',default_timeout=12).run()
         self.assertFalse(app.exception)
@@ -112,7 +177,7 @@ class Interface(unittest.TestCase):
         next(x for x in app.button if x.label=="Corriger le quiz").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.metric[0].value,f"1 / {len(qs)-1}")
-        self.assertTrue(any("À relire" in x.label for x in app.expander))
+        self.assertTrue(any("À vérifier" in x.label for x in app.expander))
         next(x for x in app.button if x.label=="Refaire uniquement mes erreurs").click().run()
         self.assertEqual(len(app.text_area),len(qs))
 

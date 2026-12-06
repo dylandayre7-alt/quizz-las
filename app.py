@@ -4,7 +4,8 @@ from io import StringIO
 
 import fitz
 import streamlit as st
-from moteur import Passage, generer, lire_pdf, lire_word, signature, reponse_exacte
+from moteur import Passage, generer, lire_pdf, lire_word, signature
+from examen import corriger, generer_examen
 
 st.set_page_config(page_title="Quiz LAS • Atelier de révision", page_icon="📚", layout="wide")
 st.markdown("""
@@ -40,6 +41,24 @@ L’hémoglobine transporte l’oxygène dans les globules rouges. Le diaphragme
 Le pancréas remplit des fonctions endocrines et exocrines. Les reins participent à la régulation des liquides et des électrolytes.
 ""","Démo · anatomie et vocabulaire")
 
+EXAM_DEMO=Passage("""
+Proximal : situé plus près de l’origine d’un membre ou d’une structure.
+Distal : situé plus loin de l’origine d’un membre ou d’une structure.
+Latéral : situé à distance du plan médian.
+Médial : situé plus près du plan médian.
+Systole : phase de contraction d’une cavité cardiaque.
+Diastole : phase de relâchement d’une cavité cardiaque.
+Ventilation : renouvellement de l’air jusqu’aux régions respiratoires.
+Perfusion : apport de sang à un tissu par les vaisseaux.
+Cas : Sur une échographie cardiaque d’un chien, le ventricule se contracte et éjecte du sang. Quelle phase est observée ? → Systole
+Cas : Au cours d’une observation cardiaque, une cavité se relâche après sa contraction. Quelle phase est observée ? → Diastole
+Cas : Chez un animal quadrupède, on compare les articulations d’un membre par rapport à son point d’attache. Quel terme décrit la plus proche ? → Proximal
+Cas : Chez un animal quadrupède, on compare les articulations d’un membre par rapport à son point d’attache. Quel terme décrit la plus éloignée ? → Distal
+Cas : On décrit la position d’une structure sur le côté, à distance du plan médian. Quel terme convient ? → Latéral
+Cas : L’air est renouvelé dans les régions respiratoires grâce aux mouvements respiratoires. Quel processus est décrit ? → Ventilation
+Cas : Le sang circule dans les vaisseaux et arrive à un tissu. Quel processus est décrit ? → Perfusion
+""","Démo · médecine et vétérinaire · exemples pédagogiques")
+
 with st.sidebar:
     st.header("Réglages")
     matiere=st.selectbox("Matière",["Anatomie et physiologie","Bactériologie / Virologie","Parasitologie / Pathologie","Gestion de clinique","Biochimie","Autre cours"])
@@ -48,7 +67,8 @@ with st.sidebar:
     libelle=st.selectbox("Format des questions",["QCM","Questions ouvertes","Mixte"],index=2,help="En mode mixte, les deux formats sont proposés si le cours contient suffisamment de passages adaptés.")
     mode={"QCM":"qcm","Questions ouvertes":"ouverte","Mixte":"mixte"}[libelle]
     nombre=st.number_input("Nombre de questions",min_value=1,max_value=40,value=10,step=1)
-    examen=st.toggle("Mode examen",help="Les indices sont masqués pendant ce quiz.")
+    examen=st.toggle("Mode examen",help="Utilise des comparaisons, des QRM à 5 propositions et les vignettes déjà présentes dans le cours. Les indices et le nombre de bonnes réponses sont masqués.")
+    if examen:st.caption("Examen : le moteur utilise seulement les passages adaptés. Le réglage Difficulté s’applique à l’entraînement.")
     ocr=st.toggle("Lire les pages scannées (OCR)",value=True,help="Utilise Tesseract sur la machine qui fait tourner Streamlit, sans service distant.")
     st.caption("Aucun appel à Gemini ni autre API d’IA. En ligne, les fichiers transitent par l’hébergement Streamlit ; pour les garder sur l’ordinateur, lance l’application en local.")
 
@@ -60,8 +80,14 @@ def init_quiz(liste, theme, exam, info):
     ss.config={"theme":theme,"examen":exam}
     ss.info_gen=info
 
-def resultat(selection, q):
-    return bool(selection) and (reponse_exacte(selection[0],q.reponses[0]) if q.ouverte else set(selection)==set(q.reponses))
+def creer_questions(passages, nb):
+    return generer_examen(passages,nb,mode) if examen else generer(passages,nb,difficulte,mode=mode)
+
+def message_pret(qs, n):
+    msg=f"{len(qs)} question(s) prête(s). Ouvre l’onglet Entraînement."
+    if len(qs)<n:msg+=" Pas assez de passages distincts pour atteindre le nombre demandé."
+    if mode=="mixte" and len({q.ouverte for q in qs})<2:msg+=" Un seul format était exploitable."
+    return msg
 
 gen,entra,err=st.tabs(["Préparer","Entraînement","Cahier d’erreurs"])
 with gen:
@@ -89,8 +115,9 @@ with gen:
     lancer=c1.button("Générer le quiz",type="primary",disabled=pdf_invalide or not(pdf or word or texte.strip()),use_container_width=True)
     demo=c2.button("Essayer la démo",use_container_width=True)
     if demo:
-        qs=generer([DEMO],min(int(nombre),10),difficulte,mode=mode)
-        init_quiz(qs,"Démo · anatomie",examen,f"{len(qs)} questions prêtes. Ouvre l’onglet Entraînement.")
+        n=min(int(nombre),10)
+        qs=creer_questions([EXAM_DEMO if examen else DEMO],n)
+        init_quiz(qs,"Démo · médecine et vétérinaire" if examen else "Démo · anatomie",examen,message_pret(qs,n))
     if lancer:
         try:
             passages=[]; scans=[]
@@ -104,13 +131,13 @@ with gen:
                 if len(texte)>120000:raise ValueError("Colle au plus 120 000 caractères par lot.")
                 if texte.strip():
                     passages.extend(Passage(p.strip(),f'Notes collées · bloc {i}') for i,p in enumerate(texte.split('\n\n'),1) if p.strip())
-                qs=generer(passages,int(nombre),difficulte,mode=mode)
+                qs=creer_questions(passages,int(nombre))
             if not qs:
-                st.warning("Pas assez de passages adaptés à ce format. Pour les questions ouvertes, essaie un chapitre avec des définitions ou des phrases complètes.")
+                st.warning(
+                    "Pas assez de passages adaptés au mode examen. Essaie un extrait avec des notions à comparer ou des cas corrigés (ex. « Cas : énoncé → réponse »)."
+                    if examen else "Pas assez de passages adaptés à ce format. Essaie un chapitre avec des définitions ou des phrases complètes.")
             else:
-                message=f"{len(qs)} question(s) prête(s). Ouvre l’onglet Entraînement."
-                if len(qs)<nombre:message+=" Le cours n’offrait pas assez de passages distincts pour le nombre demandé."
-                if mode=="mixte" and len({q.ouverte for q in qs})<2:message+=" Un seul format était exploitable sur ces passages."
+                message=message_pret(qs,int(nombre))
                 if scans and ocr:message+=" OCR tenté pour les pages " + ", ".join(map(str,scans)) + ". Vérifie la citation : un scan peut contenir des erreurs de lecture."
                 if scans and not ocr:message+=" Pages sans texte ignorées : " + ", ".join(map(str,scans)) + "."
                 init_quiz(qs,matiere,examen,message)
@@ -119,7 +146,7 @@ with gen:
         except Exception:
             st.error("Lecture impossible. Essaie un PDF non protégé ou un document Word valide.")
     if ss.info_gen:st.success(ss.info_gen)
-    st.caption("Les questions sont tirées de tes notes, sans IA générative. En question ouverte, une réponse formulée autrement est à comparer au corrigé.")
+    st.caption("Les questions sont tirées de tes notes, sans IA générative. Le correcteur indique les éléments repérés, manquants ou à vérifier, avec le passage de référence.")
 
 with entra:
     if not ss.quiz:
@@ -135,7 +162,7 @@ with entra:
                     libre=st.text_area(f"Ta réponse à la question {i}",key=f"s{ss.essai}_{i}",disabled=ss.rendu,max_chars=1500,height=80)
                     picks.append((libre.strip(),) if libre.strip() else ())
                 else:
-                    picks.append(st.multiselect(f"Réponse à la question {i}",q.choix,key=f"s{ss.essai}_{i}",disabled=ss.rendu,help=f"{len(q.reponses)} bonne(s) réponse(s)."))
+                    picks.append(st.multiselect(f"Réponse à la question {i}",q.choix,key=f"s{ss.essai}_{i}",disabled=ss.rendu,help=None if ss.config["examen"] else f"{len(q.reponses)} bonne(s) réponse(s)."))
                 if not(ss.config["examen"] or ss.rendu):
                     with st.expander("Indice"):st.write(q.indice)
                 st.divider()
@@ -144,27 +171,29 @@ with entra:
             ss.rendu=True
             ss.alternance=picks
             for q,a in zip(ss.quiz,picks):
-                if not resultat(a,q):
+                if corriger(a,q).point!=1:
                     ss.erreurs[signature(ss.config["theme"]+'|'+q.texte+'|'+q.source)]={"date":datetime.now().isoformat(timespec='minutes'),"theme":ss.config["theme"],"q":q,"choix":tuple(a)}
             st.rerun()
         if ss.rendu:
             st.subheader("Résultats et corrigé",anchor="resultats")
-            corrigibles=[(q,a) for q,a in zip(ss.quiz,ss.alternance) if not q.ouverte or not a or resultat(a,q)]
-            bons=sum(resultat(a,q) for q,a in corrigibles)
-            nb_a_relire=len(ss.quiz)-len(corrigibles)
-            if corrigibles:
-                st.metric("Score automatique" if nb_a_relire else "Score",f"{bons} / {len(corrigibles)}")
+            corrections=[corriger(a,q) for q,a in zip(ss.quiz,ss.alternance)]
+            notes=[r.point for r in corrections if r.point is not None]
+            nb_a_relire=len(corrections)-len(notes)
+            if notes:
+                st.metric("Score automatique" if nb_a_relire else "Score",f"{sum(notes)} / {len(notes)}")
             if nb_a_relire:
-                st.info(f"{nb_a_relire} réponse(s) ouverte(s) à relire : une formulation différente peut être correcte et n’est pas notée automatiquement.")
-            for i,(q,a) in enumerate(zip(ss.quiz,ss.alternance),1):
-                ok=resultat(a,q)
-                statut="✓" if ok else ("À relire" if q.ouverte and a else "✗")
-                with st.expander(f"{statut} Question {i} · {q.source}",expanded=not ok):
+                st.info(f"{nb_a_relire} réponse(s) à vérifier, hors score automatique. Le détail indique les correspondances et les écarts repérés.")
+            for i,(q,a,r) in enumerate(zip(ss.quiz,ss.alternance,corrections),1):
+                statut=("✓ " if r.point==1 else "")+r.statut
+                with st.expander(f"{statut} · Question {i} · {q.source}",expanded=r.point!=1):
                     st.text(q.texte)
                     st.write("**Ta réponse :**" if q.ouverte else "**Tes choix :**")
                     st.text(" ; ".join(a) or "Aucune réponse")
                     st.write("**Réponse attendue :**")
-                    st.text(" ; ".join(q.reponses))
+                    st.text("\n".join(q.reponses))
+                    st.write("**Comparaison avec ta réponse :**")
+                    for detail in r.details:
+                        st.text(detail)
                     st.write("**Passage exact du cours :**")
                     st.text(q.citation)
 
