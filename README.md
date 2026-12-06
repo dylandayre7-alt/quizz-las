@@ -53,3 +53,8 @@ Le moteur sans IA distante privilégie les contrastes justifiés, les situations
 Le curseur règle le travail attendu : 1 repérer, 2 appliquer, 3 calculer/interpréter, 4 comparer/repérer une erreur, 5 croiser des données et justifier une conclusion. Le mode examen ne garde que le niveau 5, masque les indices et ne remplace jamais une question manquante par un niveau inférieur.
 
 Les dossiers quantitatifs ne sont créés que si les données **et** le résultat du modèle sont présents et cohérents dans le cours. Les dossiers de décision exigent les passages nécessaires pour justifier les options. Ces familles ne couvrent pas encore toutes les matières : le mode examen peut proposer moins de questions que demandé ou aucune. Un cas de cours avec une réponse à restituer n’est pas, à lui seul, classé au niveau maximal.
+
+### Import PDF et Word
+Les fichiers Word .docx passent par le même moteur de questions et de corrigés que le PDF. Le lecteur conserve les paragraphes, les listes et les tableaux textuels. Des exercices peuvent exploiter des tableaux numériques à deux critères ou des règles conditionnelles clairement énoncées. Les images intégrées à Word ne sont pas lues.
+
+Le mode examen reste strict. Des cas supplémentaires sont proposés en histologie et sur la maturation de l’ARNm lorsque toutes les preuves nécessaires sont retrouvées. La couverture dépend du cours et de son format. Dans un PDF, l’OCR tente aussi les pages mixtes ou les illustrations peu textuelles ; leurs légendes ne sont pas utilisées si elles ne sont pas suffisamment lisibles.

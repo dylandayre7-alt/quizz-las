@@ -76,7 +76,7 @@ with gen:
     st.caption("Questions et corrigés tirés uniquement de ton cours.")
     g,d=st.columns(2)
     pdf=g.file_uploader("PDF",type=["pdf"],help="Pour une meilleure lecture, utilise un PDF dont le texte peut être sélectionné.")
-    word=d.file_uploader("Notes Word",type=["docx"])
+    word=d.file_uploader("Notes Word (.docx)",type=["docx"],help="Le quiz lit le texte, les listes et les tableaux, pas le texte inclus dans des images.")
     texte=st.text_area("Ou colle des notes",height=120)
     pages=0; pdf_invalide=False
     if pdf is not None:
@@ -155,7 +155,7 @@ with gen:
             if ss.info_gen:message+=" "+ss.info_gen
             labels={"titre":"diapositive(s) de titre","figure":"figure(s) sans texte exploitable",
                     "vide":"page(s) vide(s)","illisible":"page(s) non déchiffrée(s)",
-                    "ocr_desactive":"page(s) non lue(s), OCR désactivé"}
+                    "ocr_desactive":"page(s) non lue(s), OCR désactivé", "ocr_erreur":"page(s) dont la lecture a échoué"}
             for code,label in labels.items():
                 pages_raison=[str(i) for i,raison in manques.items() if raison==code]
                 if pages_raison:

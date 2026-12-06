@@ -178,47 +178,120 @@ def generer(passages, nombre, difficulte, seed=None, mode="qcm"):
         return result
     return qcm[:nombre]
 
-def lire_pdf(data, debut, fin, ocr=False, lang='fra+eng'):
+def mots_lisibles(texte):
+    return [canon(m) for m in re.findall(r"[^\W\d_]{3,}",texte) if "\ufffd" not in m]
+
+def texte_ocr(page,lang="fra+eng"):
+    import fitz, shutil, subprocess
+    bin=shutil.which("tesseract")
+    if not bin:
+        raise RuntimeError("Tesseract est absent")
+    # Sorties limitées même pour les PDF dont la surface de page n'est pas standard.
+    cote=max(page.rect.width,page.rect.height)
+    dpi=min(230,max(70,int(2700*72/max(1,cote))))
+    for psm in (3, 11):
+        pix=page.get_pixmap(matrix=fitz.Matrix(dpi/72,dpi/72),alpha=False)
+        p=subprocess.run([bin,"stdin","stdout","-l",lang,"--psm",str(psm)],
+                         input=pix.tobytes("png"),stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=16)
+        extrait=p.stdout.decode("utf-8","replace")
+        if p.returncode==0 and len(mots_lisibles(extrait))>=10 and len(mots_lisibles(extrait))>=.55*len(extrait.split()):
+            return extrait
+        if p.returncode and "eng" in lang and lang!="eng":
+            return texte_ocr(page,"eng")
+        if p.returncode:
+            raise RuntimeError("Tesseract ne peut pas lire la page")
+    return extrait
+
+def lire_page(page,n,ocr=False,lang="fra+eng"):
+    blocks=page.get_text("blocks",sort=True)
+    layout=page.get_text("text",sort=False)
+    texte="\n\n".join(b[4].strip() for b in blocks if b[6]==0)
+    # La présence d'un micro-titre ou d'un numéro en bordure ne doit pas
+    # être confondue avec un bloc de cours entier ni faire écarter son contenu.
+    texte="\n".join(l for l in texte.splitlines() if not l.strip().isdigit())
+    natif=mots_lisibles(texte)
+    usage=False; panne=False
+    surface=max(1,page.rect.get_area())
+    images=page.get_image_info()
+    image_importante=any(max(0,(b:=x["bbox"])[2]-b[0])*max(0,b[3]-b[1])/surface>=.09 for x in images)
+    if ocr and ((len(natif)<22 and image_importante) or len(natif)<5):
+        try:
+            lu=texte_ocr(page,lang)
+            lus=mots_lisibles(lu)
+            nouveaux=set(lus)-set(natif)
+            if len(lus)>=8 and len(lus)>=.55*len(lu.split()) and len(nouveaux)>=5 and len(lus)>=len(natif)+4:
+                # Ne pas perdre des légendes déjà lisibles en récupérant le texte des images.
+                texte=(texte+"\n\n"+lu) if natif else lu
+                usage=True
+        except (OSError,ValueError,RuntimeError,TimeoutError):
+            panne=True
+        except Exception as e:
+            import subprocess
+            if isinstance(e,subprocess.SubprocessError):
+                panne=True
+            else:
+                raise
+    if len(mots_lisibles(texte))<5:
+        return None,usage,panne
+    # Garde l'ordre natif comme seconde vue lorsqu'un schéma ou un tableau
+    # possède une structure de colonnes distincte. Les moteurs dédoublonnent les preuves.
+    if not usage and image_importante and len(natif)>=10 and compact(layout)!=compact(texte):
+        texte+="\n\n"+layout.strip()
+    return Passage(texte,f"PDF · page {n}"),usage,panne
+
+def lire_pdf(data, debut, fin, ocr=False, lang="fra+eng"):
     import fitz
     ret=[]; scans=[]
-    with fitz.open(stream=data,filetype='pdf') as doc:
+    with fitz.open(stream=data,filetype="pdf") as doc:
         if doc.needs_pass:raise ValueError("Le PDF est protégé par mot de passe.")
         if not 1<=debut<=fin<=len(doc):raise ValueError("La plage de pages n’est pas valide.")
-        for n in range(debut-1,fin):
-            page=doc[n]
-            blocks = page.get_text("blocks",sort=True)
-            selected = []
-            for block in blocks:
-                if block[6]!=0:continue
-                region = block[1]<page.rect.y0+39 or block[3]>page.rect.y1-39
-                single = block[4].strip()
-                if region and (single.isdigit() or len(single.splitlines())<=2 and len(single)<135 and (not single.endswith((".", "!", "?")) or single.isupper())):
-                    continue
-                selected.append(block[4].strip())
-            text='\n\n'.join(selected)
-            if len(WORDS.findall(text))<5:
-                scans.append(n+1)
-                if ocr:
-                    try:
-                        import shutil, subprocess
-                        binary = shutil.which('tesseract')
-                        if not binary:raise RuntimeError('Tesseract est absent.')
-                        pix=page.get_pixmap(dpi=168,alpha=False)
-                        proc=subprocess.run([binary,'stdin','stdout','-l',lang],input=pix.tobytes('png'),stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=22,check=True)
-                        text=proc.stdout.decode('utf-8','replace')
-                    except (OSError,RuntimeError,subprocess.SubprocessError) as e:
-                        raise ValueError("OCR indisponible : vérifie que Tesseract et les langues fra/eng sont installés, ou importe le texte dans Word.") from e
-            if len(WORDS.findall(text))>=5:
-                # Délimite les lignes de type glossaire lorsque le PDF n’exporte pas de paragraphes.
-                text=re.sub(r'\n(?=\s*[A-ZÀ-Ü][^\n:]{2,45}:)', '\n\n',text)
-                ret.append(Passage(text,f'PDF · page {n+1}'))
-    return ret, scans
+        for n in range(debut,fin+1):
+            page=doc[n-1]
+            if len(mots_lisibles(page.get_text()))<5:
+                scans.append(n)
+            p,_,_=lire_page(page,n,ocr,lang)
+            if p:ret.append(p)
+    return ret,scans
 
 def lire_word(data):
     import docx
+    from docx.text.paragraph import Paragraph
+    from docx.table import Table
     with zipfile.ZipFile(BytesIO(data)) as archive:
         if sum(x.file_size for x in archive.infolist())>30*1024**2:
             raise ValueError("Document Word décompressé trop volumineux.")
     d=docx.Document(BytesIO(data))
-    paras=[Passage(p.text,f'Word · paragraphe {i}') for i,p in enumerate(d.paragraphs,1) if p.text.strip()]
+    paras=[]; i=0; t=0
+    for node in d.element.body.iterchildren():
+        if node.tag.endswith("}p"):
+            i+=1
+            q=Paragraph(node,d)
+            v=q.text.strip()
+            if v:
+                src=f"Word · paragraphe {i}"
+                paras.append(Passage(v,src))
+        elif node.tag.endswith("}tbl"):
+            t+=1
+            table=Table(node,d)
+            lignes=[tuple(compact(c.text) for c in r.cells) for r in table.rows]
+            src=f"Word · tableau {t}"
+            texte="\n".join(" | ".join(r) for r in lignes if any(r))
+            if texte:paras.append(Passage(texte,src))
+    # Les listes Word perdent leurs marqueurs à l'extraction. Restitue aussi
+    # leur contexte en conservant les numéros des paragraphes originaux.
+    paragraphs=d.paragraphs
+    for j,intr in enumerate(paragraphs):
+        v=intr.text.strip()
+        if not v or not v.endswith(":"):
+            continue
+        items=[]
+        for nxt in paragraphs[j+1:j+13]:
+            val=nxt.text.strip()
+            style=nxt.style.name if nxt.style else ""
+            if not val or not (style.lower().startswith(("list","liste")) or nxt._p.xpath("./w:pPr/w:numPr")):
+                break
+            items.append(val)
+        if len(items)>=2:
+            paras.append(Passage(v+"\n"+"\n".join("• "+x for x in items),
+                f"Word · paragraphes {j+1} à {j+1+len(items)}"))
     return paras
