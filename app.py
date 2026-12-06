@@ -11,20 +11,25 @@ from moteur import Passage, lire_word, signature
 st.set_page_config(page_title="Quiz LAS • Atelier de révision", page_icon="📚", layout="wide")
 st.markdown("""
 <style>
-.block-container{max-width:970px;padding-top:2rem;padding-bottom:4rem}
-.hero{background:linear-gradient(112deg,#12312f,#225951);border-radius:24px;padding:1.55rem 1.65rem 1.7rem;color:#fff;box-shadow:0 12px 30px #12312f21;margin-bottom:.75rem}
-.hero small{display:block;color:#a8e7d5;letter-spacing:.13em;text-transform:uppercase;font-weight:800;font-size:.73rem}
-.hero strong{display:block;margin:.42rem 0 .28rem;font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.14;font-weight:800}
-.hero p{margin:0;color:#e3f5ef;max-width:65ch}
-div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{border-radius:15px}
-div[data-testid="stMetric"]{padding:.75rem .85rem;background:#172528;border:1px solid #2b4947;border-radius:14px}
-div[data-testid="stMetricValue"]{font-variant-numeric:tabular-nums;color:#a5ecda}
-div[data-testid="stText"] pre,div[data-testid="stText"] div{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
-div[data-testid="stCheckbox"] label,div[data-testid="stRadio"] label{min-height:36px}
+:root{--ink:#000;--panel:#101015;--edge:#252433;--accent:#b9a2ff;--soft:#a4a0b0}
+.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:#000}
+[data-testid="stSidebar"]{background:#0b0b10;border-right:1px solid #252433}
+[data-testid="stHeader"]{background:#000e}
+.block-container{max-width:980px;padding-top:2rem;padding-bottom:4rem}
+.hero{background:#0b0b10;border:1px solid #30234a;border-radius:20px;padding:1.55rem 1.65rem 1.45rem;color:#f6f3ff;margin-bottom:1.1rem;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 98% 0%,#6f43da52,transparent 58%)}
+.hero small{display:block;color:#c3a9ff;letter-spacing:.18em;text-transform:uppercase;font-weight:800;font-size:.69rem}
+.hero strong{display:block;margin:.41rem 0 .30rem;font-size:clamp(1.75rem,4.7vw,2.7rem);line-height:1.12;font-weight:800}
+.hero p{margin:0;color:#b9b4c7;max-width:65ch}
+div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{border:1px solid #252433;border-radius:15px;background:#101015}
+div[data-testid="stMetric"]{padding:.75rem .85rem;background:#111018;border:1px solid #302747;border-radius:14px}
+div[data-testid="stMetricValue"]{font-variant-numeric:tabular-nums;color:#cdbbff}
+div[data-testid="stText"] pre,div[data-testid="stText"] div{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+div[data-testid="stCheckbox"] label,div[data-testid="stRadio"] label{min-height:37px}
 div[data-testid="stCheckbox"] p,div[data-testid="stRadio"] p{overflow-wrap:anywhere}
 </style>
-<div class="hero"><small>Atelier de révision · LAS &amp; vétérinaire</small>
-<strong>Ton cours, ton entraînement.</strong><p>Choisis ton niveau, réponds, puis retrouve dans ton document chaque notion à revoir.</p></div>
+<div class="hero"><small>QUIZ LAS · MÉDECINE &amp; VÉTO</small>
+<strong>Atelier de révision</strong><p>Importe ton cours. Entraîne-toi. Reviens sur ce qui t’a posé problème.</p></div>
 """,unsafe_allow_html=True)
 
 for k,v in {"erreurs":{}, "essai":0,"quiz":[], "rendu":False, "alternance":[], "config":{}, "info_gen":"", "pdf_job":None, "audit":{}, "publication":None}.items():
@@ -64,7 +69,7 @@ def afficher_preuves(preuves):
 gen,entra,err=st.tabs(["1 · Préparer","2 · Répondre","3 · Cahier d’erreurs"])
 with gen:
     st.subheader("Importer ton cours")
-    st.caption("Les annales ont servi à définir les formats et la progression. Les choix, les réponses et leurs justifications viennent de ton cours, sans recherche externe.")
+    st.caption("Questions et corrigés tirés uniquement de ton cours.")
     g,d=st.columns(2)
     pdf=g.file_uploader("PDF",type=["pdf"],help="Pour une meilleure lecture, utilise un PDF dont le texte peut être sélectionné.")
     word=d.file_uploader("Notes Word",type=["docx"])
@@ -100,7 +105,7 @@ with gen:
             ss.info_gen=""
             ss.publication=None
             ss.pdf_job={"fichier":pdf.file_id if pages else None,"ocr":ocr,"suivante":debut,
-                        "debut":debut,"fin":fin if pages else 0,"pdf":[],"absentes":[],"suppl":extra,"pause":False,
+                        "debut":debut,"fin":fin if pages else 0,"pdf":[],"absentes":{},"suppl":extra,"pause":False,
                         "params":(int(nombre),difficulte,mode,choix,completer),"examen":examen}
         except Exception as e:
             st.error(str(e) if isinstance(e,ValueError) else "Impossible d’ouvrir ce fichier Word.")
@@ -121,9 +126,9 @@ with gen:
                 st.rerun()
             if not job["pause"]:
                 try:
-                    lectures,absentes,suivante=lecture_lot(pdf.getvalue(),job["suivante"],job["fin"],job["ocr"])
+                    lectures,absentes,suivante=lecture_lot(pdf.getvalue(),job["suivante"],job["fin"],job["ocr"],details=True)
                     job["pdf"].extend(lectures)
-                    job["absentes"].extend(absentes)
+                    job["absentes"].update(absentes)
                     job["suivante"]=suivante
                 except Exception:
                     ss.info_gen="Lecture interrompue : le fichier ou l’hébergement n’a pas pu lire toutes les pages. Les passages déjà lus sont conservés pour ce quiz."
@@ -141,10 +146,14 @@ with gen:
             if ajouts:
                 message+=f" {ajouts} à un autre niveau, indiqué sur la question."
             if ss.info_gen:message+=" "+ss.info_gen
-            if manques:
-                apercu=", ".join(map(str,manques[:20]))
-                if len(manques)>20:apercu+=", …"
-                message+=f" {len(manques)} page(s) non lue(s) : {apercu}."
+            labels={"titre":"diapositive(s) de titre","figure":"figure(s) sans texte exploitable",
+                    "vide":"page(s) vide(s)","illisible":"page(s) non déchiffrée(s)",
+                    "ocr_desactive":"page(s) non lue(s), OCR désactivé"}
+            for code,label in labels.items():
+                pages_raison=[str(i) for i,raison in manques.items() if raison==code]
+                if pages_raison:
+                    apercu=", ".join(pages_raison[:10])+("…" if len(pages_raison)>10 else "")
+                    message+=f" {label[0].upper()+label[1:]} : {apercu}."
             ss.pdf_job=None
             ss.publication=(len(qs)==nombre_cible,message)
             init_quiz(qs,"Ton cours",job["examen"],"")
@@ -225,7 +234,7 @@ with entra:
                     st.text(" ; ".join(a) or "Aucune réponse")
                     st.markdown("**Corrigé attendu**")
                     if q.ouverte:
-                        st.text("\n".join(q.reponses))
+                        st.text("\n".join(q.liste_attendue or q.reponses))
                         st.markdown("**Comparaison avec ta réponse**")
                         for detail in r.details:st.text(detail)
                     else:

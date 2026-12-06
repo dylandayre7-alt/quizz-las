@@ -3,71 +3,51 @@ from dataclasses import replace
 from random import Random
 import re
 
-from atelier import Extrait, Option, correction_options, gen_atelier, make, propre
-from examen import corriger, present
-from moteur import WORDS, STOP, canon, lire_pdf, lignes_glossaire, unique
+from atelier import gen_atelier
+from examen import corriger
+from diapositives import quiz_listes
+from moteur import canon, lire_pdf
 
 
-def lecture_lot(data,debut,fin,ocr):
+def etat_page(page):
+    """Sépare un titre ou un schéma d'une page de texte scannée."""
+    texte=page.get_text("text",sort=True)
+    utiles=[s.strip() for s in texte.splitlines() if s.strip() and not s.strip().isdigit()]
+    courts=sum(len(s.split()) for s in utiles)
+    aire=page.rect.get_area()
+    visu=max((max(0,m["bbox"][2]-m["bbox"][0])*max(0,m["bbox"][3]-m["bbox"][1])/aire
+              for m in page.get_image_info()),default=0)
+    if 0<courts<=5 and len(utiles)<=2 and visu<.10:
+        return "titre"
+    if 0<courts<=8 and len(utiles)<=3 and .10<=visu<.85:
+        return "figure"
+    if not utiles and visu==0 and not page.get_drawings():
+        return "vide"
+    return "a_lire"
+
+def lecture_lot(data,debut,fin,ocr,details=False):
     """Renvoie aussi toute page dont l’OCR a échoué, sans bloquer le document."""
-    limite=3 if ocr else 30
-    dernier=min(fin,debut+limite-1)
-    captures=[]; manquantes=[]
-    if not ocr:
-        captures, manquantes=lire_pdf(data,debut,dernier,False)
-    else:
+    import fitz
+    dernier=min(fin,debut+(3 if ocr else 30)-1)
+    captures=[]; manquantes={}
+    with fitz.open(stream=data,filetype="pdf") as doc:
         for i in range(debut,dernier+1):
             try:
-                lectures,_=lire_pdf(data,i,i,True)
+                etat=etat_page(doc[i-1])
+            except (ValueError,RuntimeError):
+                etat="a_lire"
+            if etat!="a_lire":
+                manquantes[i]=etat
+                continue
+            try:
+                lectures,_=lire_pdf(data,i,i,ocr)
             except ValueError:
                 lectures,_=lire_pdf(data,i,i,False)
             if lectures:
                 captures.extend(lectures)
             else:
-                manquantes.append(i)
-    return captures,manquantes,dernier+1
-
-
-def trous(passages, mode, choix, rng):
-    """Complément de rappel exact, pas une affirmation de fausseté scientifique."""
-    if choix=="multiple" and mode=="qcm":
-        return []
-    lignes=unique(((s,p.source) for p in passages for s in lignes_glossaire(p.texte) if propre(s)),
-                  lambda x:canon(x[0]))[:3000]
-    rng.shuffle(lignes)
-    mots={}
-    for s,src in lignes:
-        for w in WORDS.findall(s):
-            if len(w)>=6 and not w.isupper() and canon(w) not in STOP:
-                mots.setdefault(canon(w),(w,s,src))
-        if len(mots)>1400:break
-    ret=[]
-    for s,src in lignes:
-        if not 42<=len(s)<=280 or "?" in s or re.match(r"^(?:cas|vignette|réponse|corrigé|solution)\s*:",s,re.I):
-            continue
-        targets=[w for w in WORDS.findall(s) if (pair:=mots.get(canon(w))) and pair[0] and not w.isupper()]
-        rng.shuffle(targets)
-        for word in unique(targets,canon):
-            pat=re.compile(r"(?<!\w)"+re.escape(word)+r"(?!\w)",re.I)
-            if len(pat.findall(s))!=1:continue
-            prev=pat.search(s).start()
-            if prev<4:continue
-            citation=Extrait(word,s,src)
-            qtext="Quel mot exact complète le passage du cours ? « "+pat.sub("[…]",s,count=1)+" »"
-            if mode in ("mixte","ouverte"):
-                ret.append(make(qtext,[],[word],[citation],1))
-            if mode!="ouverte" and choix!="multiple":
-                distracteurs=[(w,t,z) for w,t,z in mots.values() if w[0].isupper()==word[0].isupper()
-                    and abs(len(w)-len(word))<=5 and not present(w,s)
-                    and canon(w).rstrip("s")!=canon(word).rstrip("s")]
-                rng.shuffle(distracteurs)
-                if len(distracteurs)>=2:
-                    opts=[Option(word,(citation,),"Ce mot figure exactement à cet endroit dans le passage.")]
-                    opts.extend(Option(w,(Extrait(w,t,z),),"Ce mot apparaît ailleurs dans les notes, pas à l’emplacement demandé.") for w,t,z in distracteurs[:3])
-                    ret.append(make(qtext,opts,[word],[citation],1,rng))
-            if (ret and ret[-1].citation==s):break
-    return ret
-
+                manquantes[i]="illisible" if ocr else "ocr_desactive"
+    return captures,manquantes if details else list(manquantes),dernier+1
 
 def produire(passages,nombre,niveau,mode,choix,completer=True,seed=None):
     rng=Random(seed)
@@ -85,15 +65,22 @@ def produire(passages,nombre,niveau,mode,choix,completer=True,seed=None):
             if len(result)>=nombre:return True
         return False
 
+    listes=quiz_listes(passages,mode,choix,rng)
     for n in niveaux:
-        if prendre(gen_atelier(passages,max(40,nombre*3),n,mode,choix,rng.randrange(2**30))):
-            return result
-    if completer:
-        prendre(trous(passages,mode,choix,rng))
+        items=[q for q in listes if q.niveau==n]
+        items+=gen_atelier(passages,max(40,nombre*3),n,mode,choix,rng.randrange(2**30))
+        if prendre(items):return result
     return result
 
 
 def noter(answers,q):
+    if getattr(q,"liste_attendue",()) and answers:
+        from examen import Correction, exact
+        parts=[p.strip().lstrip("•- ") for p in re.split(r"[;\n]+",answers[0]) if p.strip()]
+        valid=set(i for p in parts for i,v in enumerate(q.liste_attendue) if exact(p,v))
+        if len(parts)==2 and len(valid)==2:
+            return Correction("Correct",("Tes deux éléments figurent dans la liste du cours.",),1)
+        return Correction("À vérifier",(f"{len(valid)} élément(s) reconnu(s) mot pour mot. D’autres reformulations peuvent être justes.",),None)
     r=corriger(answers,q)
     if q.ouverte or len(q.reponses)==1 or not answers or r.point==1:
         return r
