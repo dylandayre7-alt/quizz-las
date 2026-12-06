@@ -411,6 +411,23 @@ class AncrageGenerique(unittest.TestCase):
                  Passage("La conclusion serait probablement un gain de vitesse.", "D")]
         self.assertEqual(produire(mauvais,10,2,"qcm","tous",True,seed=8),[])
 
+class Physiologie(unittest.TestCase):
+    def test_comparaison_ovarienne_exige_les_deux_regions(self):
+        p=[
+            Passage("Le cortex correspond à la partie externe de l’ovaire. Il contient des follicules ovariens à différents stades.", "Word · paragraphe 3"),
+            Passage("La médullaire profonde contient des cellules musculaires lisses près des vaisseaux.", "Word · paragraphe 4"),
+        ]
+        for fmt,choix in (("qcm","unique"),("qcm","multiple"),("ouverte","tous")):
+            qs=produire(p,10,5,fmt,choix,examen=True,seed=8)
+            self.assertEqual(len(qs),1)
+            q=qs[0]
+            self.assertEqual(q.niveau,5)
+            self.assertTrue(q.contexte and q.explication)
+            self.assertIn("Word · paragraphe 3",q.source)
+            self.assertIn("Word · paragraphe 4",q.source)
+            self.assertEqual(noter(q.reponses,q).point,1)
+        self.assertEqual(produire(p[:1],10,5,"mixte","tous",examen=True,seed=8),[])
+
 class Interface(unittest.TestCase):
     def app(self):
         return AppTest.from_file('app.py',default_timeout=12).run()

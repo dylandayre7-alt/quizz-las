@@ -65,3 +65,5 @@ Le moteur peut aussi fabriquer de nouveaux énoncés à partir de définitions c
 Word : les paragraphes, listes, tableaux et encadrés textuels sont lus ; une capture d’écran dans Word ne devient pas du texte. Le diagnostic distingue un fichier sans texte d’un fichier lu mais insuffisant pour le format sélectionné.
 
 En mode examen, le moteur peut inventer une consigne (par exemple comparer un trajet direct et un trajet indirect). Il ne l’accepte que si chaque transition, y compris le trajet marqué direct, est explicitement dans le document. Ce contrôle ne garantit pas la correction de tous les supports ni la fiabilité des faits eux-mêmes.
+
+Les dossiers d’anatomie et de physiologie de l’appareil génital féminin nécessitent la présence des passages justificatifs correspondants. Ils servent à l’étude d’un cours, pas à une décision médicale. L’absence d’un extrait empêchant de justifier un cas doit le retirer du quiz.
