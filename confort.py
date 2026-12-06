@@ -3,9 +3,8 @@ from dataclasses import replace
 from random import Random
 import re
 
-from atelier import gen_atelier
+from qualite import selection, verifier_terme
 from examen import corriger
-from diapositives import quiz_listes
 from moteur import canon, lire_pdf
 
 
@@ -50,30 +49,13 @@ def lecture_lot(data,debut,fin,ocr,details=False):
     return captures,manquantes if details else list(manquantes),dernier+1
 
 def produire(passages,nombre,niveau,mode,choix,completer=True,seed=None):
-    rng=Random(seed)
-    niveaux=[niveau]
-    if completer:
-        niveaux+=sorted((n for n in range(1,6) if n!=niveau),
-                        key=lambda n:(abs(n-niveau),n))
-    result=[]; texts=set(); preuves=set()
-    def prendre(items):
-        for q in items:
-            key=canon(q.texte)
-            preuve=tuple(sorted((p.source,canon(p.preuve)) for p in q.preuves))
-            if key in texts or preuve in preuves:continue
-            result.append(q);texts.add(key);preuves.add(preuve)
-            if len(result)>=nombre:return True
-        return False
-
-    listes=quiz_listes(passages,mode,choix,rng)
-    for n in niveaux:
-        items=[q for q in listes if q.niveau==n]
-        items+=gen_atelier(passages,max(40,nombre*3),n,mode,choix,rng.randrange(2**30))
-        if prendre(items):return result
-    return result
-
+    return selection(passages,nombre,niveau,mode,choix,completer,Random(seed))
 
 def noter(answers,q):
+    if q.ouverte and answers:
+        r=verifier_terme(answers[0],q)
+        if r is not None:
+            return r
     if getattr(q,"liste_attendue",()) and answers:
         from examen import Correction, exact
         parts=[p.strip().lstrip("•- ") for p in re.split(r"[;\n]+",answers[0]) if p.strip()]

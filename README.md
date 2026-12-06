@@ -43,3 +43,8 @@ Le fond noir (#000) est appliqué par défaut. Le curseur n'affiche plus de text
 Pour un PDF, l'intégralité des pages est sélectionnée par défaut. Le site traite les pages successivement, par lots, en gardant les extraits lus pendant la session. Le plafond de 15 pages n'existe plus. La taille de téléversement reste de 40 Mo par PDF. Les scans demandent plus de temps ; garde l'onglet ouvert jusqu'à la fin. Le bilan distingue titres seuls, figures sans légende textuelle exploitable, pages vides et pages dont le texte n'a pas été déchiffré. Le logiciel n'interprète pas les valeurs d'un graphique sans données textuelles.
 
 La note distingue le score automatique et les réponses ouvertes à vérifier. Le barème des QCM multiples attribue 1 point sans écart, 0,5 avec un écart, 0,2 avec deux écarts et 0 avec davantage d'écarts ou sans réponse. Une fois les réponses ouvertes vérifiées et évaluées manuellement, la note finale sur 20 s'affiche.
+
+### Qualité et corrigés
+Les trois formats partagent la même sélection des questions, en entraînement et en examen. Les QCM ont tous des cases à cocher, sans mention du nombre de réponses attendues. Le réglage Type de QCM permet de choisir des questions à choix unique, à choix multiple ou de mélanger les deux. Le nombre exact de bonnes réponses n’est pas montré dans l’énoncé.
+
+Le moteur sans IA distante privilégie les contrastes justifiés, les situations déductibles des notions présentées et les cas déjà corrigés dans le cours. Il écarte les notes trop elliptiques ou ambiguës au lieu de remplir le quota. Un exposé du raisonnement ou de la relation figure dans le corrigé, séparé du passage source. Les réponses ouvertes non reconnues sont laissées à vérifier, pas classées fausses sur la base de mots-clés.
