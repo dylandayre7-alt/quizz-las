@@ -4,6 +4,7 @@ from random import Random
 import re
 
 from qualite import selection, verifier_terme
+from dossiers import noter_dossier
 from examen import corriger
 from moteur import canon, lire_pdf
 
@@ -48,12 +49,14 @@ def lecture_lot(data,debut,fin,ocr,details=False):
                 manquantes[i]="illisible" if ocr else "ocr_desactive"
     return captures,manquantes if details else list(manquantes),dernier+1
 
-def produire(passages,nombre,niveau,mode,choix,completer=True,seed=None):
+def produire(passages,nombre,niveau,mode,choix,completer=True,seed=None,examen=False):
+    if examen:
+        niveau,completer=5,False
     return selection(passages,nombre,niveau,mode,choix,completer,Random(seed))
 
 def noter(answers,q):
     if q.ouverte and answers:
-        r=verifier_terme(answers[0],q)
+        r=noter_dossier(answers,q) or verifier_terme(answers[0],q)
         if r is not None:
             return r
     if getattr(q,"liste_attendue",()) and answers:

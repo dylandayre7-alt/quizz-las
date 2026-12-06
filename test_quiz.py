@@ -260,6 +260,35 @@ class Diapositives(unittest.TestCase):
         self.assertEqual(nxt,4)
         self.assertEqual(len(got),1)
 
+DOSSIER_NUM="""The interval between two calvings of a cow is 12 days shorter than average and the heritability is 0.25 (25%), only 3 days would be explained by genetic factors.
+An individual is 8 cm taller than average and the heritability is 0.50 (50%), approximately 4 cm will be explained by genetic factors, and 4 cm by other unknown factors."""
+
+class Dossiers(unittest.TestCase):
+    def test_niveau_max_strict_et_formats(self):
+        for fmt,choix in (("ouverte","tous"),("qcm","unique"),("qcm","multiple"),("mixte","tous")):
+            notes=[Passage(DOSSIER_NUM,"PDF · page 13"),Passage(M,"PDF · page 4")]
+            q=produire(notes,6,1,fmt,choix,True,seed=8,examen=True)
+            self.assertEqual(len(q),1)
+            self.assertTrue(all(x.niveau==5 and "12 jours" in x.contexte for x in q))
+            self.assertIn("3 jours",q[0].explication)
+            if fmt=="qcm":
+                self.assertEqual(noter(q[0].reponses,q[0]).point,1)
+                self.assertEqual(len(q[0].reponses),1 if choix=="unique" else 2)
+
+    def test_calcul_court_avec_unite(self):
+        q=produire([Passage(DOSSIER_NUM,"P")],1,3,"ouverte","tous",False,8)[0]
+        self.assertEqual(noter(("3,0 j",),q).point,1)
+        self.assertEqual(noter(("12 jours",),q).point,0)
+        self.assertIsNone(noter(("3 cm",),q).point)
+
+    def test_demande_de_raisonnement_change_avec_le_curseur(self):
+        p=[Passage(DOSSIER_NUM,"PDF · page 13")]
+        qs=[produire(p,1,i,"qcm","unique",False,seed=8)[0] for i in [1,3,4,5]]
+        self.assertEqual(len({q.texte for q in qs}),4)
+        self.assertEqual([q.niveau for q in qs],[1,3,4,5])
+        self.assertIn("démarche",qs[-1].texte)
+        self.assertEqual(produire([Passage(DOSSIER_NUM.replace("only 3 days","only 2 days"),"P")],6,5,"mixte","tous",True,8,examen=True),[])
+
 class Interface(unittest.TestCase):
     def app(self):
         return AppTest.from_file('app.py',default_timeout=12).run()
@@ -324,8 +353,16 @@ class Interface(unittest.TestCase):
         app=self.app()
         next(x for x in app.toggle if x.label=="Mode examen").set_value(True)
         app.selectbox[0].set_value("Choix multiple uniquement")
-        qs=self.start(app,3)
-        self.assertTrue(all(len(item.reponses)>1 for item in qs))
+        next(x for x in app.slider if x.label=="Difficulté").set_value(2)
+        app.text_area[0].set_value(DOSSIER_NUM).run()
+        self.assertTrue(next(x for x in app.slider if x.label=="Difficulté").disabled)
+        self.assertEqual(next(x for x in app.slider if x.label=="Difficulté").value,5)
+        self.assertFalse(any(c.label.startswith("Compléter") for c in app.checkbox))
+        self.bouton(app,"Générer le quiz").click().run()
+        self.assertFalse(app.exception)
+        qs=app.session_state["quiz"]
+        self.assertTrue(qs and all(len(item.reponses)>1 and item.niveau==5 for item in qs))
+        self.assertTrue(any("Aucun remplacement" in x.value for x in app.warning))
         q=qs[0]
         self.assertFalse(any(x.label=="Indice" for x in app.expander))
         bad=next(o.texte for o in q.options if o.texte not in q.reponses)

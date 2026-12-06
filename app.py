@@ -6,6 +6,7 @@ import streamlit as st
 
 from atelier import correction_options, notions_a_revoir
 from confort import afficher_note, lecture_lot, noter, points, produire
+from dossiers import NIVEAUX_DOSSIER
 from moteur import Passage, lire_word, signature
 
 st.set_page_config(page_title="Quiz LAS • Atelier de révision", page_icon="📚", layout="wide")
@@ -38,7 +39,12 @@ ss=st.session_state
 
 with st.sidebar:
     st.header("Réglages du quiz")
-    difficulte=st.slider("Difficulté",1,5,2)
+    examen=st.toggle("Mode examen",help="Niveau 5 uniquement, sans indice ni remplacement par des questions plus simples.")
+    if examen:
+        st.slider("Difficulté",1,5,5,key="difficulte_examen",disabled=True,help="Niveau 5 imposé en examen.")
+        difficulte=5
+    else:
+        difficulte=st.slider("Difficulté",1,5,2,key="difficulte_entrainement",help=" • ".join(f"{n} : {nom}" for n,nom in NIVEAUX_DOSSIER.items()))
     format_name=st.radio("Format",["QCM","Questions ouvertes","Mixte"],horizontal=False)
     mode={"QCM":"qcm","Questions ouvertes":"ouverte","Mixte":"mixte"}[format_name]
     choix="tous"
@@ -46,8 +52,7 @@ with st.sidebar:
         formats={"Choix unique ou multiple":"tous", "Choix unique uniquement":"unique", "Choix multiple uniquement":"multiple"}
         choix=formats[st.selectbox("Type de QCM",list(formats))]
     nombre=st.number_input("Nombre de questions",min_value=1,max_value=40,value=10,step=1)
-    completer=st.checkbox("Compléter avec d’autres niveaux si nécessaire",value=True)
-    examen=st.toggle("Mode examen",help="Masque les indices des réponses ouvertes jusqu’au corrigé.")
+    completer=False if examen else st.checkbox("Compléter avec d’autres niveaux si nécessaire",value=True)
     ocr=st.toggle("Lire les pages scannées (OCR)",value=True)
     st.caption("Sans clé API. En ligne, les fichiers transitent par l’hébergement Streamlit.")
 
@@ -136,11 +141,14 @@ with gen:
         else:
             nombre_cible,niv,fmt,typ,comp=job["params"]
             with st.spinner("Préparation des questions à partir de tes extraits…"):
-                qs=produire(job["pdf"]+job["suppl"],nombre_cible,niv,fmt,typ,comp)
+                qs=produire(job["pdf"]+job["suppl"],nombre_cible,niv,fmt,typ,comp,examen=job["examen"])
             manques=job["absentes"]
             message=f"{len(qs)} / {nombre_cible} question(s)."
             if len(qs)<nombre_cible:
-                message+=" Les autres extraits ne permettent pas de construire une question et un corrigé assez clairs dans ce format."
+                if job["examen"]:
+                    message+=" Le mode examen ne garde que les questions de niveau 5 que le cours permet de justifier. Aucun remplacement par un niveau inférieur."
+                else:
+                    message+=" Les autres extraits ne permettent pas de construire une question et un corrigé assez clairs dans ce format."
             ajouts=sum(q.niveau!=niv for q in qs)
             if ajouts:
                 message+=f" {ajouts} à un autre niveau, indiqué sur la question."
@@ -175,6 +183,9 @@ with entra:
                 with st.container(border=True):
                     type_q="Question ouverte" if q.ouverte else "QCM"
                     st.markdown(f"**Question {i:02d}** · {type_q} · {q.niveau}/5")
+                    if q.contexte:
+                        st.markdown("**Situation**")
+                        st.text(q.contexte)
                     st.text(q.texte)
                     if q.ouverte:
                         libre=st.text_area(f"Ta réponse à la question {i}",key=f"s{ss.essai}_{i}",disabled=ss.rendu,max_chars=1500,height=80)
@@ -191,7 +202,7 @@ with entra:
             ss.alternance=picks
             for q,a in zip(ss.quiz,picks):
                 if noter(a,q).point!=1:
-                    ss.erreurs[signature(q.texte+'|'+q.citation)]={"q":q,"choix":tuple(a)}
+                    ss.erreurs[signature(q.contexte+'|'+q.texte+'|'+q.citation)]={"q":q,"choix":tuple(a)}
             st.rerun()
         if ss.rendu:
             st.header("Ton bilan",anchor="resultats")
@@ -223,6 +234,9 @@ with entra:
                 pt=notes[i-1]
                 prefix="À vérifier" if pt is None else f"{afficher_note(pt)} / 1"
                 with st.expander(f"{prefix} · Question {i:02d} · {q.source}",expanded=pt!=1):
+                    if q.contexte:
+                        st.markdown("**Situation**")
+                        st.text(q.contexte)
                     st.text(q.texte)
                     st.markdown("**Ta réponse**")
                     st.text(" ; ".join(a) or "Aucune réponse")
@@ -250,7 +264,7 @@ with entra:
                         key=f"audit_{ss.essai}_{i}"
                         def choisir(key=key,index=i-1,q=q,a=a):
                             value=ss[key]
-                            sig=signature(q.texte+'|'+q.citation)
+                            sig=signature(q.contexte+'|'+q.texte+'|'+q.citation)
                             if value=="À vérifier":
                                 ss.audit.pop(index,None)
                             else:
@@ -269,8 +283,12 @@ with err:
     else:
         if st.button("Refaire uniquement mes erreurs"):
             ret=list(reversed(list(ss.erreurs.values())))
-            init_quiz([x["q"] for x in ret],"Révision des erreurs",examen,"Quiz d’erreurs prêt dans « 2 · Répondre ».")
-            st.rerun()
+            qs=[x["q"] for x in ret if not examen or x["q"].niveau==5]
+            if not qs:
+                st.info("Aucune erreur de niveau 5 dans ce cahier pour le mode examen.")
+            else:
+                init_quiz(qs,"Révision des erreurs",examen,"Quiz d’erreurs prêt dans « 2 · Répondre ».")
+                st.rerun()
         buf=StringIO()
         out=csv.writer(buf,delimiter=";")
         out.writerow(["Question","Ta réponse","Réponse attendue","Source","Extrait"])
@@ -279,10 +297,11 @@ with err:
         for e in reversed(list(ss.erreurs.values())):
             q=e["q"]
             with st.expander(f"{q.source} · {q.texte[:75]}"):
+                if q.contexte:st.text(q.contexte)
                 st.text(q.texte)
                 st.text("Ta réponse : "+(" ; ".join(e["choix"]) or "Aucune réponse"))
                 st.text("Corrigé : "+" ; ".join(q.reponses))
                 afficher_preuves(q.preuves)
-            out.writerow([cell(x) for x in [q.texte," ; ".join(e["choix"])," ; ".join(q.reponses),q.source,q.citation]])
+            out.writerow([cell(x) for x in ["\n".join(filter(None,(q.contexte,q.texte)))," ; ".join(e["choix"])," ; ".join(q.reponses),q.source,q.citation]])
         st.download_button("Télécharger le cahier (CSV)",buf.getvalue().encode("utf-8-sig"),"cahier_erreurs.csv","text/csv")
         st.caption("Les erreurs restent dans cette session. Exporte le CSV pour les conserver.")

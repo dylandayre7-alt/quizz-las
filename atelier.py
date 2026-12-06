@@ -35,6 +35,9 @@ class Fiche(Question):
     liste_attendue: tuple[str,...] = ()
     explication: str = ""
     equivalents: tuple[str,...] = ()
+    contexte: str = ""
+    competence: str = ""
+    cle_dossier: str = ""
 
 @dataclass(frozen=True)
 class Fait:

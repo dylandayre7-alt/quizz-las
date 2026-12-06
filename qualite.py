@@ -7,6 +7,7 @@ import re
 from atelier import Extrait, Option, extraire_cas, lire_faits, make, propre
 from diapositives import listes, libelle
 from examen import Correction, exact
+from dossiers import questions_dossiers, questions_strategie
 from moteur import canon, compact, unique
 
 # Une entrée avec deux-points n'est pas forcément une définition.
@@ -232,11 +233,11 @@ def cas(passages):
     for situation, reponse, preuves in extraire_cas(passages):
         if not situation.endswith("?") or not all(lisible(p.preuve) for p in preuves):
             continue
-        q=make(situation,[],[reponse],preuves,5)
+        q=make(situation,[],[reponse],preuves,3)
         yield evaluer(q,"Le document donne explicitement cette réponse pour ce cas. Il n’en fournit pas nécessairement la justification.", (reponse,))
 
 def selection(passages,nombre,niveau,mode,choix,completer,rng):
-    candidats=list(situations(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
+    candidats=list(questions_dossiers(passages,rng))+list(questions_strategie(passages,rng))+list(situations(passages,rng))+list(faits(passages,rng))+list(comparaisons_documentees(passages,rng))+list(groupes(passages,rng))+list(cas(passages))
     def accepte(q):
         if not completer and q.niveau!=niveau:
             return False
@@ -245,10 +246,10 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng):
         return mode in ("qcm","mixte") and (choix=="tous" or (choix=="unique")== (len(q.reponses)==1))
     candidats=[q for q in candidats if accepte(q)]
     rng.shuffle(candidats)
-    candidats.sort(key=lambda q:(abs(niveau-q.niveau),q.niveau<niveau))
+    candidats.sort(key=lambda q:(abs(niveau-q.niveau),not bool(q.contexte),q.niveau<niveau))
     ouverts=[q for q in candidats if q.ouverte]
     fermes=[q for q in candidats if not q.ouverte]
-    result=[]; vus=set(); formes=set()
+    result=[]; vus=set(); formes=set(); dossiers=set()
     for _ in range(nombre):
         if mode=="mixte":
             pools=(fermes,ouverts) if len(result)%2==0 else (ouverts,fermes)
@@ -260,8 +261,9 @@ def selection(passages,nombre,niveau,mode,choix,completer,rng):
                 q=pool.pop(0)
                 key=tuple(sorted((p.source,canon(p.preuve)) for p in q.preuves))
                 forme=canon(q.texte)
-                if key not in vus and forme not in formes:
+                if key not in vus and forme not in formes and (not q.cle_dossier or q.cle_dossier not in dossiers):
                     result.append(q);vus.add(key);formes.add(forme);ajout=True
+                    if q.cle_dossier:dossiers.add(q.cle_dossier)
                     break
             if ajout:break
         if not ajout:break
