@@ -48,3 +48,8 @@ La note distingue le score automatique et les réponses ouvertes à vérifier. L
 Les trois formats partagent la même sélection des questions, en entraînement et en examen. Les QCM ont tous des cases à cocher, sans mention du nombre de réponses attendues. Le réglage Type de QCM permet de choisir des questions à choix unique, à choix multiple ou de mélanger les deux. Le nombre exact de bonnes réponses n’est pas montré dans l’énoncé.
 
 Le moteur sans IA distante privilégie les contrastes justifiés, les situations déductibles des notions présentées et les cas déjà corrigés dans le cours. Il écarte les notes trop elliptiques ou ambiguës au lieu de remplir le quota. Un exposé du raisonnement ou de la relation figure dans le corrigé, séparé du passage source. Les réponses ouvertes non reconnues sont laissées à vérifier, pas classées fausses sur la base de mots-clés.
+
+### Difficulté et mode examen
+Le curseur règle le travail attendu : 1 repérer, 2 appliquer, 3 calculer/interpréter, 4 comparer/repérer une erreur, 5 croiser des données et justifier une conclusion. Le mode examen ne garde que le niveau 5, masque les indices et ne remplace jamais une question manquante par un niveau inférieur.
+
+Les dossiers quantitatifs ne sont créés que si les données **et** le résultat du modèle sont présents et cohérents dans le cours. Les dossiers de décision exigent les passages nécessaires pour justifier les options. Ces familles ne couvrent pas encore toutes les matières : le mode examen peut proposer moins de questions que demandé ou aucune. Un cas de cours avec une réponse à restituer n’est pas, à lui seul, classé au niveau maximal.
